@@ -35,10 +35,20 @@
         <div class="stage-toolbar">
           <div class="stage-heading"><span class="live-dot" aria-hidden="true"></span><h2>分子视图</h2></div>
           <div class="stage-switches">
-            <button class="toggle" id="electron-toggle" type="button" aria-pressed="true"><i aria-hidden="true"></i>电子与质子</button>
+            <button class="toggle" id="electron-toggle" type="button" aria-pressed="true"><i aria-hidden="true"></i>变化标记</button>
             <button class="toggle" id="labels-toggle" type="button" aria-pressed="true"><i aria-hidden="true"></i>分子标签</button>
           </div>
         </div>
+
+        <button class="flow-guide" id="flow-guide" type="button" aria-controls="scene" hidden>
+          <span class="flow-guide-title" id="flow-guide-title"></span>
+          <span class="flow-guide-path">
+            <span class="flow-site" id="flow-guide-from"></span>
+            <span class="flow-direction"><span id="flow-guide-amount"></span><span aria-hidden="true">→</span></span>
+            <span class="flow-site" id="flow-guide-to"></span>
+          </span>
+          <span class="flow-guide-icon" aria-hidden="true">▶</span>
+        </button>
 
         <div class="stage-view">
           <div class="stage-grid" aria-hidden="true"></div>
@@ -49,7 +59,7 @@
             <button type="button" id="reset-view" title="重置视角" aria-label="重置视角">↺</button>
           </div>
           <div class="stage-corner" aria-hidden="true"><b></b><i></i><em></em></div>
-          <div class="atom-popover" id="atom-popover" hidden><span id="atom-label"></span><button type="button" id="clear-atom" aria-label="取消原子选择">×</button></div>
+          <div class="atom-popover" id="atom-popover" hidden><span id="atom-label" role="status"></span><button type="button" id="clear-atom" aria-label="取消原子选择">×</button></div>
           <div id="scene-fallback" class="scene-fallback" hidden>当前浏览器无法启动 3D。仍可通过时间轴和右侧反应解析阅读每一步。</div>
         </div>
 
@@ -57,6 +67,7 @@
           <div class="element-key" id="element-key" aria-label="元素颜色图例"></div>
           <div class="view-hint">拖动旋转 <span aria-hidden="true">·</span> 点击原子</div>
         </div>
+        <div class="bond-key" id="bond-key" aria-label="本步化学键变化" hidden></div>
 
         <div class="timeline">
           <div class="transport">
@@ -68,13 +79,17 @@
             <span id="step-counter" class="step-counter" aria-hidden="true"></span>
             <button type="button" class="replay" id="restart" title="回到起点" aria-label="回到起点">↺</button>
           </div>
+          <div class="stage-note" id="stage-note">
+            <span class="stage-note-icon" aria-hidden="true">↳</span>
+            <div><h3 id="step-title"></h3><p id="step-caption"></p><p id="step-equation" class="step-equation equation"></p></div>
+          </div>
           <div class="chapters" id="chapters" aria-label="反应步骤"></div>
         </div>
 
-        <div class="stage-note" id="stage-note">
-          <span class="stage-note-icon" aria-hidden="true">↳</span>
-          <div><h3 id="step-title"></h3><p id="step-caption"></p><p id="step-equation" class="step-equation equation"></p></div>
-        </div>
+        <section class="atom-tracks" id="atom-tracks" aria-labelledby="track-title" hidden>
+          <div class="track-heading"><h3 id="track-title">原子最后去了哪里？</h3><p>点选一行，再拖动时间轴</p></div>
+          <div class="track-list" id="track-list"></div>
+        </section>
       </article>
 
       <aside class="analysis-card" aria-labelledby="analysis-title">
@@ -101,9 +116,9 @@
         <section class="analysis-section sample-section" aria-labelledby="sample-title">
           <h3 id="sample-title">宏观现象</h3>
           <div class="sample">
-            <div class="sample-item"><i id="before-color"></i><span>反应前</span></div>
+            <div class="sample-item"><i id="before-color" aria-hidden="true"></i><span id="before-caption">反应前</span></div>
             <span class="sample-arrow" aria-hidden="true">⟶</span>
-            <div class="sample-item"><i id="after-color"></i><span>反应后</span></div>
+            <div class="sample-item"><i id="after-color" aria-hidden="true"></i><span id="after-caption">反应后</span></div>
           </div>
           <p id="color-description"></p>
         </section>
@@ -118,7 +133,8 @@
       <details class="detail-card guide" id="guide">
         <summary>怎样读这段演示<span aria-hidden="true"></span></summary>
         <p>球代表原子，连杆代表化学键。跨步骤追踪同一个球，可以看到同一个原子最后去了哪里。</p>
-        <p>紫色箭头表示按氧化数计算的电子去向。黄色箭头标出参与重排的电子对，青色箭头标出质子转移。分子的运动和路径经过教学简化。</p>
+        <p>紫色箭头表示按氧化数计算的形式电子去向。黄色箭头标出参与重排的电子对，青色箭头标出质子转移。分子的运动和路径经过教学简化。</p>
+        <p>变换时，珊瑚色标出将断开或减弱的键，薄荷色标出新成键或键级增加的位置。</p>
         <p>在时间轴上拖动可停在任意画面。也可以用键盘方向键调节进度，使用空格播放或暂停。</p>
         <h3>参考资料</h3>
         <ul id="sources"></ul>

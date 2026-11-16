@@ -169,6 +169,12 @@ const hypochlorite = {
     entry('两个次氯酸根的氯', '+1 → −1', '各得 2e⁻，合计 4e⁻。', 'acceptor'),
     entry('钠离子', '+1 → +1', '水中的旁观离子，净离子式中省略。'),
   ],
+  guide: { step: 2, from: '靛蓝胭脂红的两个中央碳', to: '两个 ClO⁻ 中的氯', amount: '4e⁻', kind: 'electron' },
+  tracks: [
+    { id: 'l-c3', before: '靛蓝胭脂红中央双键的碳', after: '靛红-5-磺酸根的羰基碳', change: '0 → +2' },
+    { id: 'l-addedO', before: '次氯酸根的氧', after: '靛红-5-磺酸根的羰基氧', change: '−2 → −2' },
+    { id: 'l-chlorine', before: '次氯酸根的氯', after: '游离氯离子 Cl⁻', change: '+1 → −1' },
+  ],
   color: {
     before: '#2456ac',
     after: '#e8cea0',
@@ -181,7 +187,7 @@ const hypochlorite = {
   ],
   steps: [
     step('辨认反应物', '找到连接两半色素的 C=C。',
-      '蓝色来自横跨中央双键的共轭发色结构。此例采用水中的 ClO⁻，画面省略 Na⁺。',
+      '蓝色来自横跨中央双键的共轭发色结构。模型采用碱性水溶液中的 ClO⁻，省略旁观离子 Na⁺。',
       'NaClO(aq) → Na⁺(aq) + ClO⁻(aq)', bleachReactants(true)),
     step('定位氧化位点', '两侧 ClO⁻ 靠近中央双键。',
       '接下来只比较起点和终点的结构。靠近的方向用于呈现净变化，真实反应可经过中间体。',
@@ -193,7 +199,7 @@ const hypochlorite = {
         { from: 'r-c3', to: 'r-chlorine', label: '2e⁻', kind: 'electron' },
       ]),
     step('查看断键与产物', '一个蓝色发色结构分成两个靛红-5-磺酸根。',
-      '中央 C=C 消失，每个中央 C 都成为新的羰基碳。两个氯以 Cl⁻ 存在。',
+      '中央 C=C 消失，每个中央 C 都成为羰基碳。图中氧的去向是符合守恒的净映射，两个氯最终形成 Cl⁻。',
       hypochloriteEquation, bleachProducts(true)),
   ],
 };
@@ -219,6 +225,12 @@ const hydrogenPeroxide = {
     entry('四个过氧化氢氧', '−1 → −2', '各得 1e⁻，合计 4e⁻。', 'acceptor'),
     entry('氢', '+1 → +1', '过氧化氢的氢最终进入水分子。'),
   ],
+  guide: { step: 2, from: '靛蓝的两个中央碳', to: '两个 H₂O₂ 中的四个氧', amount: '4e⁻', kind: 'electron' },
+  tracks: [
+    { id: 'l-c3', before: '靛蓝中央双键的碳', after: '靛红的羰基碳', change: '0 → +2' },
+    { id: 'l-addedO', before: '左侧 H₂O₂ 的第一个氧', after: '靛红的羰基氧', change: '−1 → −2' },
+    { id: 'l-waterO', before: '左侧 H₂O₂ 的另一个氧', after: '水分子的氧', change: '−1 → −2' },
+  ],
   color: {
     before: '#344798',
     after: '#c39357',
@@ -230,7 +242,7 @@ const hydrogenPeroxide = {
   ],
   steps: [
     step('辨认反应物', '找到靛蓝的 C=C 和双氧水的 O–O。',
-      '用靛蓝氧化生成靛红作为代表性反应。双氧水中每个氧的氧化态都是 −1。',
+      '以靛蓝氧化生成靛红为例。方程式表示完全转化的净计量，双氧水中每个氧的氧化态都是 −1。',
       peroxideEquation, bleachReactants(false)),
     step('对准要追踪的键', '每个双氧水分子用一个 O–O 单键连着两个氧。',
       '画面把两个过氧化氢分子放在色素两侧，以便逐个检查它们的氧和氢在净反应中的去向。',
@@ -238,8 +250,8 @@ const hydrogenPeroxide = {
     step('追踪电子归属', '每个 C 对应两个过氧氧，总计交出 4e⁻。',
       '每个 H₂O₂ 共得到 2e⁻。同一分子中的两个氧各从 −1 降到 −2。',
       '2 × (C：0 → +2)　｜　4 × (O：−1 → −2)', bleachReactants(false, true), [
-        { from: 'l-c3', to: [-bleachApproach.distance, bleachApproach.height, 0.29], label: '2e⁻ / 2 O', kind: 'electron' },
-        { from: 'r-c3', to: [bleachApproach.distance, -bleachApproach.height, 0.29], label: '2e⁻ / 2 O', kind: 'electron' },
+        { from: 'l-c3', to: { atoms: ['l-addedO', 'l-waterO'] }, label: '2e⁻ / 2 O', kind: 'electron' },
+        { from: 'r-c3', to: { atoms: ['r-addedO', 'r-waterO'] }, label: '2e⁻ / 2 O', kind: 'electron' },
       ]),
     step('查看断键与产物', 'C=C 和 O–O 消失，两个新羰基和两分子水出现。',
       '颜色变化来自靛蓝的发色结构被打断。图中氧原子的去向表示一种符合守恒的净映射。',
@@ -329,13 +341,14 @@ function sulfurScene(state) {
 }
 
 const bisulfiteEquation = '品红⁺ + HSO₃⁻ + H₂O ⇌ 品红–SO₃⁻ + H₃O⁺';
+const sulfurOverall = '品红⁺ + SO₂(aq) + 3 H₂O ⇌ 品红–SO₃⁻ + 2 H₃O⁺';
 const sulfurDioxide = {
   id: 'so2',
   name: '二氧化硫',
   formula: 'SO₂',
   type: '可逆加成',
   summary: '追踪亚硫酸氢根与品红发色中心形成的新键，再逆向查看颜色恢复。',
-  equation: bisulfiteEquation,
+  equation: sulfurOverall,
   atoms: {
     ...fuchsinAtoms(), 's-center': 'S', 's-o1': 'O', 's-o2': 'O', 's-o3': 'O',
     's-h3': 'H', 's-h4': 'H', 'w-o': 'O', 'w-h1': 'H', 'w-h2': 'H',
@@ -349,6 +362,12 @@ const sulfurDioxide = {
     entry('硫', '+4 → +4', '从 SO₂ 到亚硫酸氢根，再到加合物。'),
     entry('中央碳', '+1 → +1', '成键使共轭改变，形式氧化态保持不变。'),
   ],
+  guide: { step: 2, from: 'HSO₃⁻ 的硫', to: '品红中央碳', amount: '1 对成键电子', kind: 'pair' },
+  tracks: [
+    { id: 'f-center', before: '品红的中央碳', after: '暂时与硫成键，解离后恢复发色结构', change: '+1 → +1' },
+    { id: 's-center', before: '溶解的 SO₂ 中的硫', after: '进入 HSO₃⁻，与品红形成可逆的 C–S 键', change: '+4 → +4' },
+    { id: 's-h3', before: '参与水合的水分子中的氢', after: '在 HSO₃⁻ 与水之间往返转移', change: '+1 → +1' },
+  ],
   color: {
     before: '#bd3682',
     after: '#e9e4e3',
@@ -356,6 +375,7 @@ const sulfurDioxide = {
   },
   sources: [
     { label: 'NIST · 二氧化硫在水中的物种与平衡', url: 'https://doi.org/10.6028/jres.090.024' },
+    { label: '水中亚硫酸氢根 O–H 结构的红外光谱证据', url: 'https://pubmed.ncbi.nlm.nih.gov/12212735/' },
     { label: '品红和无色加合物的结构研究', url: 'https://doi.org/10.1179/his.1986.9.2.119' },
     oxidationState,
   ],
@@ -364,19 +384,21 @@ const sulfurDioxide = {
       '取对品红离子作为品红的代表。芳环和氨基上的氢按骨架式惯例省略，参与反应的氢全部显示。',
       '品红⁺、SO₂(aq)、H₂O', sulfurScene('dissolved')),
     step('建立水中平衡', '一部分溶解的 SO₂ 成为亚硫酸氢根。',
-      '水参与反应。一个质子由水分子传给另一分子水，形成 H₃O⁺。',
+      '画面采用 HSO₃⁻ 的 O–H 结构。一个质子由参与水合的水分子转给另一分子水，形成 H₃O⁺。',
       'SO₂(aq) + 2 H₂O ⇌ HSO₃⁻ + H₃O⁺', sulfurScene('hydrated'), [
-        { from: 's-h4', to: 'w-o', label: 'H⁺', kind: 'proton' },
+        { from: 's-o3', to: 'w-o', label: 'H⁺', kind: 'proton' },
       ]),
     step('生成 C–S 键', '亚硫酸氢根的硫与中央碳成键。',
       '中央碳原有的共轭中断。箭头表示形成共价键的电子对，形式氧化态保持不变。',
       bisulfiteEquation, sulfurScene('adduct'), [
         { from: 's-center', to: 'f-center', label: '成键电子对', kind: 'pair' },
-        { from: 's-h3', to: 'v-o', label: 'H⁺', kind: 'proton' },
+        { from: 's-o3', to: 'v-o', label: 'H⁺', kind: 'proton' },
       ]),
     step('解离并复色', '逆转加成，恢复品红的共轭发色结构。',
-      '当条件使平衡向解离方向移动时，C–S 键打开，品红可复色。动画展示加成的逆向变化。',
-      '品红–SO₃⁻ + H₃O⁺ ⇌ 品红⁺ + HSO₃⁻ + H₂O', sulfurScene('hydrated')),
+      '当平衡向解离方向移动，C–S 键断开。一个质子从 H₃O⁺ 回到 HSO₃⁻ 的羟基上，品红可复色。',
+      '品红–SO₃⁻ + H₃O⁺ ⇌ 品红⁺ + HSO₃⁻ + H₂O', sulfurScene('hydrated'), [
+        { from: 'v-o', to: 's-o3', label: 'H⁺', kind: 'proton' },
+      ]),
   ],
 };
 
@@ -455,10 +477,16 @@ const sodiumPeroxide = {
     entry('生成 H₂O 的两个氧', '−1 → −2', '各得 1e⁻，合计 2e⁻。', 'acceptor'),
     entry('水解阶段的氧', '−1 → −1', '由过氧根进入过氧化氢。旁观离子 Na⁺ 在图中省略。'),
   ],
+  guide: { step: 2, from: '左侧 H₂O₂ 的两个氧', to: '右侧 H₂O₂ 的两个氧', amount: '2e⁻', kind: 'electron' },
+  tracks: [
+    { id: 'a-o1', before: '左侧过氧根的氧', after: '氧气 O₂ 中的氧', change: '−1 → 0' },
+    { id: 'b-o1', before: '右侧过氧根的氧', after: '水分子的氧', change: '−1 → −2' },
+    { id: 'a-w-h2', before: '左侧水分子的氢', after: '先转到过氧根，最终进入右侧的水分子', change: '+1 → +1' },
+  ],
   color: {
     before: '#deede8',
-    after: '#f1f7f1',
-    description: '这段演示追踪放氧；过氧化氢参与的色素氧化见双氧水演示。',
+    after: '#deede8',
+    description: '反应放出氧气，液体保持澄清。色素氧化可在过氧化氢演示中观察。',
   },
   sources: [
     { label: 'PubChem · 过氧化钠在水中的产物', url: 'https://pubchem.ncbi.nlm.nih.gov/compound/14803' },
@@ -472,15 +500,15 @@ const sodiumPeroxide = {
     step('水解与质子转移', '每个过氧根从两分子水各接受一个 H⁺。',
       '生成 H₂O₂ 和 OH⁻；过氧根的两个氧仍为 −1，O–O 键仍在。',
       peroxideHydrolysis, sodiumPeroxideScene('hydrated'), [
-        { from: 'a-w-h2', to: 'a-o1', label: 'H⁺', kind: 'proton' },
-        { from: 'a-v-h1', to: 'a-o2', label: 'H⁺', kind: 'proton' },
-        { from: 'b-w-h2', to: 'b-o1', label: 'H⁺', kind: 'proton' },
-        { from: 'b-v-h1', to: 'b-o2', label: 'H⁺', kind: 'proton' },
+        { from: 'a-w-o', to: 'a-o1', label: 'H⁺', kind: 'proton' },
+        { from: 'a-v-o', to: 'a-o2', label: 'H⁺', kind: 'proton' },
+        { from: 'b-w-o', to: 'b-o1', label: 'H⁺', kind: 'proton' },
+        { from: 'b-v-o', to: 'b-o2', label: 'H⁺', kind: 'proton' },
       ]),
     step('比较同种分子的两种去向', '左侧形式失 2e⁻，右侧形式得 2e⁻。',
       '同一种物质同时发生氧化和还原称为歧化。箭头汇总反应前后的氧化态变化。',
       disproportionation, sodiumPeroxideScene('hydrated'), [
-        { from: [-2.3, 0.41, 0.05], to: [2.3, 0.41, 0.05], label: '2e⁻', kind: 'electron' },
+        { from: { atoms: ['a-o1', 'a-o2'] }, to: { atoms: ['b-o1', 'b-o2'] }, label: '2e⁻', kind: 'electron' },
       ]),
     step('识别氧气和水', '左侧形成 O₂，右侧形成两分子 H₂O。',
       '左侧的 O–O 变成氧气的 O=O，右侧两个氧进入不同的水分子。把水解和歧化相加并消去水，得到页面的总反应式。',

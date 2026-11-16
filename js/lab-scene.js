@@ -17,12 +17,27 @@ const FLOW_STYLES = {
   proton: { color: '#8de5e0', dots: 1 },
 };
 
+const FLOW_ORIGIN = '#ffb487';
+const FLOW_DESTINATION = '#c6aaff';
+const BOND_BREAK = new THREE.Color('#ff8c85');
+const BOND_FORM = new THREE.Color('#6ef2c7');
+const clamp = value => THREE.MathUtils.clamp(value, 0, 1);
+
 const UP = new THREE.Vector3(0, 1, 0);
 const FACE = new THREE.Vector3(0, 0, 1);
 const CAMERA_DIRECTION = new THREE.Vector3(0.10, 0.13, 1).normalize();
 const ARC_SEGMENTS = 30;
 const smooth = value => value * value * (3 - 2 * value);
-const bondId = ([a, b, order = 1]) => [a, b].sort().join('|') + '|' + order;
+const bondPair = ([a, b]) => [a, b].sort().join('|');
+const bondId = ([a, b, order = 1]) => bondPair([a, b]) + '|' + order;
+
+function flowPoint(endpoint, atomPosition) {
+  if (Array.isArray(endpoint)) return new THREE.Vector3(...endpoint);
+  if (typeof endpoint === 'string') return atomPosition(endpoint).clone();
+  const centroid = new THREE.Vector3();
+  for (const id of endpoint.atoms) centroid.add(atomPosition(id));
+  return centroid.divideScalar(endpoint.atoms.length);
+}
 
 function createLabel(parent, text, className) {
   const element = document.createElement('span');
@@ -92,8 +107,11 @@ export class LabScene {
     this.scene.add(this.root);
     this.sphere = new THREE.SphereGeometry(1, 36, 24);
     this.cylinder = new THREE.CylinderGeometry(1, 1, 1, 18);
-    this.tip = new THREE.ConeGeometry(0.135, 0.29, 16);
+    this.tip = new THREE.ConeGeometry(0.145, 0.33, 16);
+    this.ring = new THREE.TorusGeometry(1, 0.095, 8, 40);
+    this.diamond = new THREE.RingGeometry(0.68, 1, 4);
     this.fitBox = new THREE.Box3(new THREE.Vector3(-5, -2, -1), new THREE.Vector3(5, 2, 1));
+    this.focusBox = this.fitBox.clone();
     this.target = new THREE.Vector3();
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
@@ -142,26 +160,27 @@ export class LabScene {
     this.bonds.clear();
     this.reaction = reaction;
     this.fitBox.makeEmpty();
-    for (const [index, step] of reaction.steps.entries()) {
+    this.stepBoxes = reaction.steps.map((step, index) => {
+      const box = new THREE.Box3();
       const { positions, labels } = step.scene;
       for (const position of [...Object.values(positions), ...labels.map(label => label.at)]) {
-        this.fitBox.expandByPoint(new THREE.Vector3(...position));
+        box.expandByPoint(new THREE.Vector3(...position));
       }
       const previous = reaction.steps[Math.max(0, index - 1)].scene.positions;
       for (const { from, to } of step.flows ?? []) {
         for (const frame of [previous, positions]) {
-          const point = value => {
-            const coordinates = Array.isArray(value) ? value : frame[value] ?? positions[value] ?? previous[value];
-            return new THREE.Vector3(...coordinates);
-          };
-          const arc = makeArc(point(from), point(to));
+          const point = id => new THREE.Vector3(...(frame[id] ?? positions[id] ?? previous[id]));
+          const arc = makeArc(flowPoint(from, point), flowPoint(to, point));
           const crest = arc.getPoint(0.5);
           crest.y += 0.55;
-          this.fitBox.expandByPoint(crest);
+          box.expandByPoint(crest);
         }
       }
-    }
-    this.fitBox.expandByScalar(0.7);
+      box.expandByScalar(0.7);
+      this.fitBox.union(box);
+      return box;
+    });
+    this.focusBox.copy(this.stepBoxes[0]);
     this.fitBox.getCenter(this.target);
 
     for (const [id, symbol] of Object.entries(reaction.atoms)) {
@@ -189,6 +208,8 @@ export class LabScene {
     }
     this.stepLayers = reaction.steps.map(step => this.makeStepLayer(step));
     this.activeLayer = null;
+    this.labelLayer = null;
+    this.highlightedFlows = [];
     this.reset();
     this.render(0, 1, { electron: true, labels: true });
   }
@@ -201,10 +222,25 @@ export class LabScene {
         roughness: 0.44, metalness: 0.14, transparent: true,
       });
       const mesh = new THREE.Mesh(this.cylinder, material);
+      mesh.userData.color = material.color.clone();
       this.root.add(mesh);
       return mesh;
     }));
-    return { a, b, runs };
+    return { a, b, runs, pair: bondPair([a, b]), order };
+  }
+
+  makeFlowMarkers(endpoint, color) {
+    const anchors = endpoint.atoms ?? [endpoint];
+    return anchors.map(anchor => {
+      const atom = this.atoms.get(anchor);
+      const mesh = new THREE.Mesh(atom ? this.ring : this.diamond, new THREE.MeshBasicMaterial({
+        color, depthTest: false, depthWrite: false, transparent: true, toneMapped: false,
+      }));
+      mesh.visible = false;
+      mesh.renderOrder = 3;
+      this.root.add(mesh);
+      return { anchor, atom, mesh, size: atom ? atom.scale.x * 1.36 : 0.19 };
+    });
   }
 
   makeStepLayer(step) {
@@ -219,7 +255,7 @@ export class LabScene {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array((ARC_SEGMENTS + 1) * 3), 3));
       const line = new THREE.Line(geometry, new THREE.LineDashedMaterial({
-        color: style.color, dashSize: 0.14, gapSize: 0.095, transparent: true, opacity: 0.74,
+        color: style.color, dashSize: 0.2, gapSize: 0.08, transparent: true, opacity: 0.94,
         depthTest: false, depthWrite: false, toneMapped: false,
       }));
       line.frustumCulled = false;
@@ -235,12 +271,17 @@ export class LabScene {
       group.visible = false;
       this.root.add(group);
       const label = createLabel(this.overlay, flow.label, 'lab-scene-flow lab-scene-flow--' + kind);
-      return { ...flow, line, tip, beads, group, label, at: new THREE.Vector3() };
+      const markers = [
+        ...this.makeFlowMarkers(flow.from, kind === 'proton' ? '#8de5e0' : FLOW_ORIGIN),
+        ...this.makeFlowMarkers(flow.to, kind === 'proton' ? '#c2fbee' : FLOW_DESTINATION),
+      ];
+      return { ...flow, kind, line, tip, beads, group, label, markers, at: new THREE.Vector3() };
     });
-    return { labels, flows, bondIds: new Set(step.scene.bonds.map(bondId)) };
+    const bondOrders = new Map(step.scene.bonds.map(bond => [bondPair(bond), bond[2] ?? 1]));
+    return { labels, flows, bondOrders, bondIds: new Set(step.scene.bonds.map(bondId)) };
   }
 
-  updateBond(bond, opacity) {
+  updateBond(bond, opacity, color = null, tint = 0, separated = false) {
     const { a, b, runs } = bond;
     if (opacity <= 0.02) {
       for (const halves of runs) for (const mesh of halves) mesh.visible = false;
@@ -255,22 +296,25 @@ export class LabScene {
     if (offset.lengthSq() < 0.01) offset.crossVectors(axis, UP);
     offset.normalize();
     const radius = runs.length === 1 ? 0.07 : 0.047;
+    const reach = separated ? 0.42 + 0.58 * opacity : 1;
     for (const [i, halves] of runs.entries()) {
       const shift = (i - (runs.length - 1) / 2) * 0.135;
       for (const [j, mesh] of halves.entries()) {
-        mesh.position.copy(start).lerp(end, j === 0 ? 0.25 : 0.75).addScaledVector(offset, shift);
+        mesh.position.copy(start).lerp(end, j === 0 ? 0.25 * reach : 1 - 0.25 * reach).addScaledVector(offset, shift);
         mesh.quaternion.setFromUnitVectors(UP, axis);
-        mesh.scale.set(radius, distance * 0.5 + 0.013, radius);
+        mesh.scale.set(radius, distance * 0.5 * reach + 0.013, radius);
+        mesh.material.color.copy(mesh.userData.color);
+        if (color) mesh.material.color.lerp(color, tint);
+        mesh.material.emissive.set(0x000000);
+        if (color) mesh.material.emissive.copy(color).multiplyScalar(tint * 0.33);
         setOpacity(mesh, opacity);
       }
     }
   }
 
   updateFlow(flow, fraction) {
-    const point = value => Array.isArray(value)
-      ? new THREE.Vector3(...value)
-      : this.atoms.get(value).position.clone();
-    const arc = makeArc(point(flow.from), point(flow.to));
+    const point = id => this.atoms.get(id).position;
+    const arc = makeArc(flowPoint(flow.from, point), flowPoint(flow.to, point));
     const positions = flow.line.geometry.getAttribute('position');
     const node = new THREE.Vector3();
     for (let i = 0; i <= ARC_SEGMENTS; i += 1) {
@@ -300,12 +344,24 @@ export class LabScene {
     flow.at.y += 0.38;
   }
 
+  showFlowMarkers(flow, opacity) {
+    this.highlightedFlows.push(flow);
+    for (const { anchor, atom, mesh, size } of flow.markers) {
+      if (atom) mesh.position.copy(atom.position);
+      else mesh.position.fromArray(anchor);
+      mesh.scale.setScalar(size);
+      setOpacity(mesh, opacity);
+    }
+  }
+
   render(stepIndex, fraction, { electron = true, labels = true, selectedAtom = null } = {}) {
     if (!this.reaction) return;
     const index = Math.max(0, Math.min(this.reaction.steps.length - 1, stepIndex));
     const current = this.reaction.steps[index].scene;
     const previous = this.reaction.steps[Math.max(0, index - 1)].scene;
-    const blend = smooth(THREE.MathUtils.clamp(fraction, 0, 1));
+    const phase = clamp(fraction);
+    const blend = smooth(phase);
+    this.focusStep(index, blend);
     for (const [id, atom] of this.atoms) {
       const from = previous.positions[id];
       const to = current.positions[id];
@@ -317,19 +373,45 @@ export class LabScene {
     const layer = this.stepLayers[index];
     const previousLayer = this.stepLayers[Math.max(0, index - 1)];
     for (const [id, bond] of this.bonds) {
-      const from = Number(previousLayer.bondIds.has(id));
-      const to = Number(layer.bondIds.has(id));
-      this.updateBond(bond, THREE.MathUtils.lerp(from, to, blend));
+      const from = previousLayer.bondIds.has(id);
+      const to = layer.bondIds.has(id);
+      if (from === to) {
+        this.updateBond(bond, Number(to));
+        continue;
+      }
+      const otherOrder = (to ? previousLayer : layer).bondOrders.get(bond.pair) ?? 0;
+      const changed = bond.order > otherOrder;
+      const opacity = to ? smooth(clamp((phase - 0.18) / 0.64)) : 1 - smooth(clamp((phase - 0.08) / 0.53));
+      const tint = electron && changed ? Math.min(1, Math.sin(Math.PI * phase) * 1.35) : 0;
+      const color = tint > 0.01 ? (to ? BOND_FORM : BOND_BREAK) : null;
+      this.updateBond(bond, opacity, color, tint, otherOrder === 0);
     }
 
     if (this.activeLayer && this.activeLayer !== layer) this.hideLayer(this.activeLayer);
     this.activeLayer = layer;
+    const newLabelLayer = blend < 0.55 ? previousLayer : layer;
+    if (this.labelLayer && this.labelLayer !== newLabelLayer) {
+      for (const item of this.labelLayer.labels) item.element.hidden = true;
+    }
+    this.labelLayer = newLabelLayer;
     this.showLabels = labels;
-    for (const item of layer.labels) item.element.hidden = !labels;
+    for (const item of newLabelLayer.labels) item.element.hidden = !labels;
+    for (const flow of this.highlightedFlows) {
+      for (const { mesh } of flow.markers) mesh.visible = false;
+    }
+    this.highlightedFlows = [];
     for (const flow of layer.flows) {
       flow.group.visible = electron;
       flow.label.hidden = !electron;
-      if (electron) this.updateFlow(flow, blend);
+      if (electron) {
+        this.updateFlow(flow, blend);
+        this.showFlowMarkers(flow, 0.88);
+      }
+    }
+    if (electron && layer.flows.length === 0 && phase < 0.42) {
+      for (const flow of previousLayer.flows) {
+        if (flow.kind === 'electron') this.showFlowMarkers(flow, 0.66 * (1 - phase / 0.42));
+      }
     }
 
     const atom = this.atoms.get(selectedAtom);
@@ -342,19 +424,34 @@ export class LabScene {
   }
 
   hideLayer(layer) {
-    for (const item of layer.labels) item.element.hidden = true;
     for (const flow of layer.flows) {
       flow.group.visible = false;
       flow.label.hidden = true;
     }
   }
 
+  focusStep(index, blend) {
+    const before = this.stepBoxes[Math.max(0, index - 1)];
+    const after = this.stepBoxes[index];
+    const lastFit = this.fitDistance();
+    this.focusBox.min.copy(before.min).lerp(after.min, blend);
+    this.focusBox.max.copy(before.max).lerp(after.max, blend);
+    const fit = this.fitDistance();
+    if (Math.abs(fit - lastFit) > 0.00001) {
+      this.setDistance(this.controls.getDistance() * fit / lastFit);
+    }
+  }
+
   fitDistance() {
-    const { x, y, z } = this.fitBox.getSize(new THREE.Vector3());
+    const narrow = this.camera.aspect < 1.5;
+    const { min, max } = narrow ? this.focusBox : this.fitBox;
+    const x = Math.max(this.target.x - min.x, max.x - this.target.x);
+    const y = Math.max(this.target.y - min.y, max.y - this.target.y);
+    const z = Math.max(this.target.z - min.z, max.z - this.target.z);
     const halfFov = THREE.MathUtils.degToRad(this.camera.fov / 2);
-    const vertical = y / 2 / Math.tan(halfFov);
-    const horizontal = x / 2 / (Math.tan(halfFov) * this.camera.aspect);
-    return Math.max(vertical, horizontal) * 1.15 + z / 2;
+    const vertical = y / Math.tan(halfFov);
+    const horizontal = x / (Math.tan(halfFov) * this.camera.aspect);
+    return Math.max(vertical, horizontal) * (narrow ? 1.1 : 1.15) + z;
   }
 
   resize() {
@@ -407,9 +504,12 @@ export class LabScene {
     requestAnimationFrame(() => {
       this.queued = false;
       if (!this.width || !this.height) return;
+      for (const flow of this.highlightedFlows) {
+        for (const { mesh } of flow.markers) mesh.quaternion.copy(this.camera.quaternion);
+      }
       this.renderer.render(this.scene, this.camera);
       if (!this.activeLayer) return;
-      for (const item of this.activeLayer.labels) {
+      for (const item of this.labelLayer.labels) {
         if (this.showLabels) this.projectLabel(item.element, item.at);
       }
       for (const flow of this.activeLayer.flows) {

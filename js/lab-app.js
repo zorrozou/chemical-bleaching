@@ -7,8 +7,11 @@ const chapters = byId('chapters');
 const progress = byId('progress');
 const play = byId('play');
 const sceneMount = byId('scene');
+const flowGuide = byId('flow-guide');
+const bondKey = byId('bond-key');
 const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const edge = 0.01;
+const bondSigns = { 1: '–', 2: '=', 3: '≡' };
 
 let renderer;
 let reaction;
@@ -41,6 +44,8 @@ function turnOffWebGL() {
   for (const id of ['zoom-in', 'zoom-out', 'reset-view', 'electron-toggle', 'labels-toggle']) {
     byId(id).disabled = true;
   }
+  byId('atom-popover').hidden = true;
+  for (const button of byId('track-list').querySelectorAll('button')) button.disabled = true;
 }
 
 try {
@@ -115,6 +120,100 @@ function buildReactionDetails() {
   byId('sources').replaceChildren(...reaction.sources.map(createSource));
   setSampleColor('before-color', reaction.color.before);
   setSampleColor('after-color', reaction.color.after);
+  const gas = reaction.id === 'na2o2';
+  const adduct = reaction.id === 'so2';
+  byId('after-color').dataset.gas = String(gas);
+  text('before-caption', gas ? '澄清液体' : adduct ? '品红色' : '反应前');
+  text('after-caption', gas ? '放出 O₂' : adduct ? '加成褪色' : '反应后');
+}
+
+function buildFlowGuide() {
+  const guide = reaction.guide;
+  flowGuide.hidden = !guide;
+  if (!guide) return;
+  const title = guide.kind === 'pair' ? '追踪成键' : '追踪电子';
+  flowGuide.dataset.kind = guide.kind;
+  text('flow-guide-title', title);
+  text('flow-guide-from', guide.from);
+  text('flow-guide-to', guide.to);
+  text('flow-guide-amount', guide.amount);
+  flowGuide.setAttribute('aria-label', `播放${title}：${guide.from}到${guide.to}，${guide.amount}`);
+}
+
+function buildAtomTracks() {
+  const list = byId('track-list');
+  const tracks = reaction.tracks || [];
+  byId('atom-tracks').hidden = tracks.length === 0;
+  list.replaceChildren(...tracks.map(track => {
+    const symbol = reaction.atoms[track.id];
+    const button = element('button', 'track-row');
+    button.type = 'button';
+    button.disabled = !renderer;
+    button.setAttribute('aria-controls', 'scene');
+    button.setAttribute('aria-pressed', 'false');
+    button.dataset.atom = track.id;
+    const chip = element('span', 'track-atom', symbol);
+    chip.style.setProperty('--element', ELEMENTS[symbol].color);
+    const arrow = element('span', 'track-arrow', '→');
+    const result = element('span', 'track-result', track.after);
+    if (track.change) result.append(element('small', 'track-change', track.change));
+    button.append(chip, element('span', 'track-origin', track.before), arrow, result);
+    button.addEventListener('click', () => {
+      selectAtom(selectedAtom === track.id ? null : track.id);
+      if (selectedAtom && sceneMount.getBoundingClientRect().bottom < 160) {
+        sceneMount.scrollIntoView({ block: 'center', behavior: motion.matches ? 'instant' : 'smooth' });
+      }
+    });
+    return button;
+  }));
+}
+
+function bondName(a, b, order) {
+  const symbols = [reaction.atoms[a], reaction.atoms[b]].sort();
+  if (symbols[0] === 'H' && symbols[1] !== 'H') symbols.reverse();
+  return symbols.join(bondSigns[order]);
+}
+
+function collectBonds(snapshot) {
+  return new Map(snapshot.bonds.map(([a, b, order = 1]) => [[a, b].sort().join('|'), order]));
+}
+
+function showBondChanges(index) {
+  const previous = collectBonds(reaction.steps[Math.max(0, index - 1)].scene);
+  const current = collectBonds(reaction.steps[index].scene);
+  const broken = new Set();
+  const formed = new Set();
+  const weaker = new Set();
+  const stronger = new Set();
+  for (const key of new Set([...previous.keys(), ...current.keys()])) {
+    const [a, b] = key.split('|');
+    const from = previous.get(key) || 0;
+    const to = current.get(key) || 0;
+    if (from === to) continue;
+    if (!to) broken.add(bondName(a, b, from));
+    else if (!from) formed.add(bondName(a, b, to));
+    else {
+      const change = `${bondName(a, b, from)} → ${bondName(a, b, to)}`;
+      (to > from ? stronger : weaker).add(change);
+    }
+  }
+  const groups = [
+    ['断开', broken, 'break'],
+    ['成键', formed, 'make'],
+    ['键级减少', weaker, 'break'],
+    ['键级增加', stronger, 'make'],
+  ];
+  bondKey.replaceChildren(...groups.filter(([, values]) => values.size > 0).map(([name, values, kind]) => {
+    const entry = element('span', `bond-mark bond-mark--${kind}`);
+    entry.append(element('b', '', name), element('span', '', [...values].join('、')));
+    return entry;
+  }));
+  syncMarkControls();
+}
+
+function syncMarkControls() {
+  flowGuide.dataset.active = String(electron && displayStep === reaction.guide?.step);
+  bondKey.hidden = !electron || !bondKey.children.length;
 }
 
 function buildElementKey() {
@@ -150,6 +249,7 @@ function loadReaction(item, requestedStep = 0) {
   chapters.replaceChildren(...chapterButtons);
   buildReactionDetails();
   buildElementKey();
+  buildFlowGuide();
   if (renderer) {
     try {
       renderer.load(reaction);
@@ -157,6 +257,7 @@ function loadReaction(item, requestedStep = 0) {
       turnOffWebGL();
     }
   }
+  buildAtomTracks();
   setPosition(requestedStep === 0 ? 0 : settledPosition(requestedStep));
 }
 
@@ -176,6 +277,7 @@ function setPosition(next) {
   progress.value = String(position);
   progress.style.setProperty('--progress', `${position * 100 / reaction.steps.length}%`);
   renderer?.render(stepIndex, fraction, { electron, labels, selectedAtom });
+  syncSample(stepIndex, fraction);
   showAtom(stepIndex);
 }
 
@@ -193,13 +295,27 @@ function showStep(index) {
   text('step-caption', step.caption);
   text('step-detail', step.detail);
   text('step-equation', step.equation);
-  const decolored = reaction.id === 'so2' ? index === 2 : index === reaction.steps.length - 1;
-  byId('before-color').parentElement.dataset.active = String(!decolored);
-  byId('after-color').parentElement.dataset.active = String(decolored);
+  showBondChanges(index);
+}
+
+function syncSample(index, fraction) {
+  const phase = fraction < 0.55 ? Math.max(0, index - 1) : index;
+  const after = reaction.id === 'so2' ? phase === 2 : phase === reaction.steps.length - 1;
+  if (reaction.id === 'so2') {
+    const caption = phase === 3 ? '解离复色' : '品红色';
+    if (byId('before-caption').textContent !== caption) text('before-caption', caption);
+  }
+  for (const [id, active] of [['before-color', !after], ['after-color', after]]) {
+    const item = byId(id).parentElement;
+    if (item.dataset.active !== String(active)) item.dataset.active = String(active);
+  }
 }
 
 function selectAtom(id) {
   selectedAtom = id;
+  for (const button of byId('track-list').querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.atom === id));
+  }
   setPosition(position);
 }
 
@@ -214,7 +330,8 @@ function showAtom(stepIndex) {
     .filter(([a, b]) => a === selectedAtom || b === selectedAtom)
     .map(([a, b, order = 1]) => `${reaction.atoms[a === selectedAtom ? b : a]}${order === 1 ? '' : `（${order} 重键）`}`);
   const bonds = neighbors.length ? neighbors.join('、') : '无';
-  text('atom-label', `${ELEMENTS[symbol].name} ${symbol}${number} · 步骤结束时成键 ${bonds}`);
+  const caption = `${ELEMENTS[symbol].name} ${symbol}${number} · 步骤结束时成键 ${bonds}`;
+  if (byId('atom-label').textContent !== caption) text('atom-label', caption);
 }
 
 function writeLocation() {
@@ -282,7 +399,7 @@ function togglePlayback() {
 function seekChapter(index) {
   stopPlayback();
   const settled = settledPosition(index);
-  if (index === 0 || motion.matches) setPosition(index === 0 ? 0 : settled);
+  if (index === 0 || motion.matches || !renderer) setPosition(index === 0 ? 0 : settled);
   else {
     setPosition(index);
     startPlayback(settled);
@@ -297,7 +414,14 @@ function adjustOverlay(button, next) {
 
 byId('electron-toggle').addEventListener('click', event => {
   electron = !electron;
+  syncMarkControls();
   adjustOverlay(event.currentTarget, electron);
+});
+flowGuide.addEventListener('click', () => {
+  electron = true;
+  byId('electron-toggle').setAttribute('aria-pressed', 'true');
+  syncMarkControls();
+  seekChapter(reaction.guide.step);
 });
 byId('labels-toggle').addEventListener('click', event => {
   labels = !labels;
