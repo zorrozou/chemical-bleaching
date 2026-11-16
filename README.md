@@ -2,7 +2,7 @@
 
 点击「播放」听普通话讲解。四组反应各分为四幕，旁白、字幕、原子高亮和 3D 烧杯共用同一条时间轴。可以点章节听这一幕，也可以暂停、拖动或关掉语音自行观察。
 
-拖动分子可以旋转视角，点烧杯可以放大。选择「追踪」中的原子，再拖动时间轴，可以查看它在原来位置留下的轨迹。「说明」内可以开启氧化数和方程式，以及查阅表述和参考资料。
+「跟拍」从烧杯连续推进到分子、变化的化学键和电子标记，再拉远看产物。拖动或缩放可接管视角，再点「跟拍」会回到当前进度的镜头。点烧杯可单独放大。选择「追踪」中的原子，再拖动时间轴，可以查看它在原来位置留下的轨迹。「说明」内可开启氧化数和方程式。
 
 [打开线上演示](https://175.27.210.206/chemical-bleaching/)
 
@@ -29,6 +29,7 @@ python3 -m http.server 8000
 
 - `js/lab-data.js` 保存反应模型、场景快照、方程式和参考资料。
 - `js/lab-scene.js` 渲染 3D 分子、键及转移箭头。
+- `js/lab-shots.js` 编排各反应的镜头和烧杯取景。`js/lab-camera.js` 在关键帧之间连续移动视角。
 - `js/lab-macro.js` 渲染随反应变化的 3D 烧杯。
-- `js/lab-lesson.js` 保存讲解文本和场景聚焦标记。`js/lab-clips.js` 对应 `assets/narration/` 中随站点提供的普通话音频，音频由 [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) 生成。
+- `js/lab-lesson.js` 保存讲解文本和场景聚焦标记。`js/lab-clips.js` 对应 `assets/narration/` 中随站点提供的普通话音频，音频使用 [Qwen3-TTS](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice) 的 Serena 普通话音色生成。
 - `js/lab-app.js` 同步视图、时间轴、语音和字幕。

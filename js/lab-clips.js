@@ -1,27 +1,27 @@
 // Timings in seconds for assets/narration. Generated from lab-lesson.js.
 export const CLIPS = {
   naclo: [
-    { start: 0, duration: 7.332, cue: 2.606 },
-    { start: 7.332, duration: 7.374, cue: 3.971 },
-    { start: 14.706, duration: 9.998, cue: 5.72 },
-    { start: 24.704, duration: 7.14, cue: 4.248 },
+    { start: 0, duration: 7.935, cue: 2.895 },
+    { start: 7.935, duration: 7.815, cue: 4.225 },
+    { start: 15.75, duration: 10.635, cue: 6.415 },
+    { start: 26.385, duration: 8.525, cue: 5.895 },
   ],
   h2o2: [
-    { start: 0, duration: 6.884, cue: 2.926 },
-    { start: 6.884, duration: 7.929, cue: 4.248 },
-    { start: 14.813, duration: 8.739, cue: 5.208 },
-    { start: 23.552, duration: 6.415, cue: 4.142 },
+    { start: 0, duration: 8.785, cue: 3.065 },
+    { start: 8.785, duration: 7.035, cue: 4.245 },
+    { start: 15.82, duration: 9.685, cue: 5.895 },
+    { start: 25.505, duration: 7.675, cue: 5.495 },
   ],
   so2: [
-    { start: 0, duration: 6.393, cue: 2.456 },
-    { start: 6.393, duration: 7.566, cue: 3.864 },
-    { start: 13.959, duration: 7.097, cue: 3.224 },
-    { start: 21.056, duration: 6.159, cue: 3.48 },
+    { start: 0, duration: 8.485, cue: 3.135 },
+    { start: 8.485, duration: 8.215, cue: 4.985 },
+    { start: 16.7, duration: 7.555, cue: 3.815 },
+    { start: 24.255, duration: 5.855, cue: 3.045 },
   ],
   na2o2: [
-    { start: 0, duration: 6.628, cue: 3.054 },
-    { start: 6.628, duration: 5.774, cue: 2.691 },
-    { start: 12.402, duration: 6.436, cue: 3.288 },
-    { start: 18.838, duration: 6.649, cue: 3.843 },
+    { start: 0, duration: 6.085, cue: 2.535 },
+    { start: 6.085, duration: 7.955, cue: 4.945 },
+    { start: 14.04, duration: 7.555, cue: 4.355 },
+    { start: 21.595, duration: 7.585, cue: 3.645 },
   ],
 };

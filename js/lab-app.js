@@ -3,6 +3,7 @@ import { ELEMENTS, LabScene } from './lab-scene.js';
 import { MacroView } from './lab-macro.js';
 import { LESSONS } from './lab-lesson.js';
 import { CLIPS } from './lab-clips.js';
+import { SHOTS, MACRO_SHOTS } from './lab-shots.js';
 
 const byId = id => document.getElementById(id);
 const reactionNav = byId('reaction-nav');
@@ -18,6 +19,7 @@ const caption = byId('caption');
 const dialog = byId('guide');
 const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const voice = byId('voice-toggle');
+const cameraToggle = byId('camera-toggle');
 const trackList = byId('track-list');
 const bondKey = byId('bond-key');
 const speaker = new Audio();
@@ -44,6 +46,9 @@ let replaySharedChapter = false;
 let electron = true;
 let labels = true;
 let showNumbers = false;
+let cinematic = !motion.matches;
+let filmSize;
+let lastMacroAmount = -1;
 
 function element(tag, className, content) {
   const node = document.createElement(tag);
@@ -62,13 +67,17 @@ function turnOffWebGL() {
   sceneMount.hidden = true;
   byId('scene-fallback').hidden = false;
   byId('atom-tracks').hidden = true;
-  for (const id of ['zoom-in', 'zoom-out', 'reset-view', 'electron-toggle', 'labels-toggle']) {
+  for (const id of ['camera-toggle', 'zoom-in', 'zoom-out', 'reset-view', 'electron-toggle', 'labels-toggle']) {
     byId(id).disabled = true;
   }
+  if (reaction) setCinematic(false);
 }
 
 try {
-  renderer = new LabScene(sceneMount, { onAtomSelect: selectAtom });
+  renderer = new LabScene(sceneMount, {
+    onAtomSelect: selectAtom,
+    onCameraControl: () => setCinematic(false),
+  });
   sceneMount.addEventListener('webglcontextlost', turnOffWebGL, { once: true, capture: true });
 } catch {
   turnOffWebGL();
@@ -199,11 +208,12 @@ function syncNumbers() {
 function loadReaction(item, requestedStep = 0) {
   stopPlayback();
   reaction = item;
+  stage.dataset.reaction = item.id;
   displayStep = -1;
   selectedAtom = null;
   soundFailed = false;
   replaySharedChapter = requestedStep > 0;
-  speaker.src = new URL(`../assets/narration/${item.id}.mp3`, import.meta.url).href;
+  speaker.src = new URL(`../assets/narration/${item.id}.mp3?v=serena-1`, import.meta.url).href;
   reactionButtons.forEach((button, index) => {
     button.setAttribute('aria-pressed', String(REACTIONS[index] === reaction));
   });
@@ -221,7 +231,7 @@ function loadReaction(item, requestedStep = 0) {
 
   if (renderer) {
     try {
-      renderer.load(reaction);
+      renderer.load({ ...reaction, visual: { ...reaction.visual, shots: SHOTS[reaction.id] } });
     } catch {
       turnOffWebGL();
     }
@@ -231,6 +241,7 @@ function loadReaction(item, requestedStep = 0) {
   buildTracks();
   syncVoice();
   syncPlay();
+  syncCamera();
   setPosition(requestedStep === 0 ? 0 : settledPosition(requestedStep));
 }
 
@@ -255,8 +266,10 @@ function setPosition(next) {
   progress.style.setProperty('--progress', `${position * 100 / reaction.steps.length}%`);
   renderer?.render(index, fraction, {
     electron, labels, selectedAtom, educational: !showNumbers, cueAtoms: lesson.focus?.[line] || [],
+    cinematic: cinematic && stage.dataset.focus !== 'macro',
   });
   macro?.render(index, fraction);
+  syncFilm();
   const macroPhase = fraction < 0.55 ? Math.max(0, index - 1) : index;
   text('macro-state', reaction.visual.macro[macroPhase]);
   showAtom(index);
@@ -265,6 +278,7 @@ function setPosition(next) {
 function showStep(index) {
   displayStep = index;
   const step = reaction.steps[index];
+  stage.dataset.emphasis = index === reaction.guide?.step ? 'flow' : index === reaction.steps.length - 1 ? 'product' : 'overview';
   chapterButtons.forEach((button, stepIndex) => {
     if (index === stepIndex) button.setAttribute('aria-current', 'step');
     else button.removeAttribute('aria-current');
@@ -309,6 +323,71 @@ function setMacroFocus(expanded) {
   macroFocus.setAttribute('aria-label', label);
   macroFocus.title = label;
   macroFocus.firstElementChild.textContent = expanded ? '↙' : '⤢';
+  lastMacroAmount = -1;
+  if (reaction) setPosition(position);
+}
+
+function mixMacro(value) {
+  const keys = MACRO_SHOTS[reaction.id];
+  const next = keys.findIndex(([time]) => time > value);
+  if (next === 0) return keys[0][1];
+  if (next === -1) return keys.at(-1)[1];
+  const [start, before] = keys[next - 1];
+  const [end, after] = keys[next];
+  const t = (value - start) / (end - start);
+  const ease = t * t * (3 - 2 * t);
+  return before + (after - before) * ease;
+}
+
+function measureFilm() {
+  const style = getComputedStyle(stage);
+  const width = parseFloat(style.getPropertyValue('--beaker-width'));
+  const height = parseFloat(style.getPropertyValue('--beaker-height'));
+  const inset = parseFloat(style.getPropertyValue('--beaker-inset'));
+  const viewWidth = stage.clientWidth;
+  const viewHeight = stage.clientHeight;
+  const scale = Math.max(1, Math.min((viewWidth - 32) / width, (viewHeight - 96) / height, viewWidth < 500 ? 3.05 : 2.98));
+  filmSize = {
+    width: width * scale,
+    height: height * scale,
+    scale,
+    x: (viewWidth + width * scale) / 2 - viewWidth + inset,
+    y: (viewHeight - height * scale) / 2 - inset,
+  };
+  lastMacroAmount = -1;
+  if (reaction) syncFilm();
+}
+
+function syncFilm() {
+  const screening = cinematic && Boolean(macro) && stage.dataset.focus !== 'macro';
+  const amount = screening && filmSize ? mixMacro(position) : 0;
+  if (Math.abs(amount - lastMacroAmount) < 0.0001) return;
+  lastMacroAmount = amount;
+  stage.dataset.screening = String(amount > 0.001);
+  stage.dataset.beakerDominant = String(amount > 0.64);
+  stage.style.setProperty('--macro-emphasis', amount.toFixed(4));
+  if (filmSize && amount > 0.001) {
+    const { width, height, scale, x, y } = filmSize;
+    macroMount.style.setProperty('--film-width', `${width}px`);
+    macroMount.style.setProperty('--film-height', `${height}px`);
+    macroMount.style.setProperty('--film-x', `${x * amount}px`);
+    macroMount.style.setProperty('--film-y', `${y * amount}px`);
+    macroMount.style.setProperty('--film-scale', String((1 + (scale - 1) * amount) / scale));
+  }
+}
+
+function syncCamera() {
+  const following = Boolean(renderer && cinematic);
+  cameraToggle.setAttribute('aria-pressed', String(following));
+  cameraToggle.title = following ? '切到自由视角' : '恢复镜头跟拍';
+  stage.dataset.cinematic = String(following);
+}
+
+function setCinematic(enabled) {
+  if (cinematic === enabled) return;
+  cinematic = enabled;
+  syncCamera();
+  if (reaction) setPosition(position);
 }
 
 function writeLocation() {
@@ -471,6 +550,10 @@ byId('numbers-toggle').addEventListener('change', event => {
   syncNumbers();
   setPosition(position);
 });
+cameraToggle.addEventListener('click', () => setCinematic(!cinematic));
+motion.addEventListener('change', event => {
+  if (event.matches) setCinematic(false);
+});
 macroFocus.addEventListener('click', () => setMacroFocus(stage.dataset.focus !== 'macro'));
 returnMolecule.addEventListener('click', () => {
   setMacroFocus(false);
@@ -502,5 +585,7 @@ document.addEventListener('keydown', event => {
   togglePlayback();
 });
 window.addEventListener('popstate', readLocation);
+new ResizeObserver(measureFilm).observe(stage);
+measureFilm();
 readLocation();
 if (location.hash === '#guide') openGuide();

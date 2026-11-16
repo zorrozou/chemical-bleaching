@@ -31,9 +31,11 @@
     <section class="studio" aria-label="漂白反应 3D 动画">
       <div class="stage-view" id="stage-view">
         <div class="stage-grid" aria-hidden="true"></div>
+        <div class="stage-optics" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <div id="scene" class="scene" aria-label="分子视图，可拖动旋转、缩放或点选原子"></div>
 
         <div class="stage-switches" aria-label="场景图层">
+          <button class="toggle camera-toggle" id="camera-toggle" type="button" aria-label="镜头跟拍" aria-pressed="true"><i aria-hidden="true"></i>跟拍</button>
           <button class="toggle" id="electron-toggle" type="button" aria-label="键与电子标记" title="键与电子标记" aria-pressed="true">键 <span aria-hidden="true">·</span> e⁻</button>
           <button class="toggle" id="labels-toggle" type="button" aria-label="分子标签" title="分子标签" aria-pressed="true">标签</button>
         </div>
@@ -108,6 +110,7 @@
         <label class="number-option"><input id="numbers-toggle" type="checkbox"> 在分子旁显示氧化数和公式</label>
         <div class="element-key" id="element-key" aria-label="元素颜色"></div>
         <p>紫色箭头表示按氧化数计算的形式电子去向，金色表示参与成键的电子对，青色表示质子转移。珊瑚色和薄荷色分别标出断键、成键及键级变化。原子运动经过教学简化。</p>
+        <p>「跟拍」让镜头随反应移动。你也可拖动分子切到自由视角。</p>
       </section>
       <section><h3>参考资料</h3><ul id="sources"></ul></section>
     </div>

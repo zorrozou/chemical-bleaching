@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from '../assets/OrbitControls.js';
+import { cameraPose, cameraShots } from './lab-camera.js';
 
 export const ELEMENTS = {
   H: { name: '氢', color: '#e8e8f7', radius: 0.15 },
@@ -75,9 +76,10 @@ function makeArc(from, to) {
 }
 
 export class LabScene {
-  constructor(mount, { onAtomSelect } = {}) {
+  constructor(mount, { onAtomSelect, onCameraControl } = {}) {
     this.mount = mount;
     this.onAtomSelect = onAtomSelect;
+    this.onCameraControl = onCameraControl;
     this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -98,7 +100,12 @@ export class LabScene {
     this.controls.enablePan = false;
     this.controls.rotateSpeed = 0.72;
     this.controls.zoomSpeed = 0.8;
-    this.controls.addEventListener('change', () => this.requestDraw());
+    this.controls.addEventListener('start', () => { this.orbiting = true; });
+    this.controls.addEventListener('end', () => { this.orbiting = false; });
+    this.controls.addEventListener('change', () => {
+      if (this.orbiting && !this.movingCamera) this.takeCameraControl();
+      this.requestDraw();
+    });
     this.scene.add(new THREE.HemisphereLight(0xded7ff, 0x39255e, 1.25));
     const key = new THREE.DirectionalLight(0xffefe6, 2.8);
     key.position.set(-3, 5, 6);
@@ -113,6 +120,8 @@ export class LabScene {
     this.stepLayers = [];
     this.highlightedFlows = [];
     this.cueRings = [];
+    this.movieTime = null;
+    this.movieEntry = null;
     this.root = new THREE.Group();
     this.scene.add(this.root);
     this.sphere = new THREE.SphereGeometry(1, 36, 24);
@@ -170,6 +179,9 @@ export class LabScene {
     this.bonds.clear();
     this.cueRings = [];
     this.reaction = reaction;
+    this.shots = cameraShots(reaction);
+    this.movieTime = null;
+    this.movieEntry = null;
     this.fitBox.makeEmpty();
     this.stepBoxes = reaction.steps.map((step, index) => {
       const box = new THREE.Box3();
@@ -224,7 +236,7 @@ export class LabScene {
     this.activeLayer = null;
     this.labelLayer = null;
     this.highlightedFlows = [];
-    this.reset();
+    this.frameOverview();
     this.render(0, 1, { electron: true, labels: true });
   }
 
@@ -455,7 +467,7 @@ export class LabScene {
   }
 
   render(stepIndex, fraction, {
-    electron = true, labels = true, selectedAtom = null, cueAtoms = [], educational = false,
+    electron = true, labels = true, selectedAtom = null, cueAtoms = [], educational = false, cinematic = false,
   } = {}) {
     if (!this.reaction) return;
     const index = Math.max(0, Math.min(this.reaction.steps.length - 1, stepIndex));
@@ -463,7 +475,11 @@ export class LabScene {
     const previous = this.reaction.steps[Math.max(0, index - 1)].scene;
     const phase = clamp(fraction);
     const blend = smooth(phase);
-    this.focusStep(index, blend);
+    if (!cinematic) {
+      this.movieTime = null;
+      this.movieEntry = null;
+    }
+    this.focusStep(index, blend, !cinematic);
     for (const [id, atom] of this.atoms) {
       const from = previous.positions[id];
       const to = current.positions[id];
@@ -534,6 +550,7 @@ export class LabScene {
     this.updateAtomBadge(this.trackBadge, !!this.atoms.get(selectedAtom)?.visible && !selectedHasBadge,
       this.reaction.atoms[selectedAtom]);
     this.updateAtomTracking(selectedAtom, previous);
+    if (cinematic) this.directCamera(index + phase);
     this.requestDraw();
   }
 
@@ -544,16 +561,68 @@ export class LabScene {
     }
   }
 
-  focusStep(index, blend) {
+  focusStep(index, blend, adjustDistance) {
     const before = this.stepBoxes[Math.max(0, index - 1)];
     const after = this.stepBoxes[index];
     const lastFit = this.fitDistance();
     this.focusBox.min.copy(before.min).lerp(after.min, blend);
     this.focusBox.max.copy(before.max).lerp(after.max, blend);
     const fit = this.fitDistance();
-    if (Math.abs(fit - lastFit) > 0.00001) {
+    if (adjustDistance && Math.abs(fit - lastFit) > 0.00001) {
       this.setDistance(this.controls.getDistance() * fit / lastFit);
     }
+  }
+
+  directCamera(time) {
+    if (this.movieTime === null) {
+      this.movieEntry = {
+        started: performance.now(),
+        target: this.controls.target.clone(),
+        offset: this.camera.position.clone().sub(this.controls.target),
+      };
+    }
+    this.movieTime = time;
+    this.moveMovieCamera(performance.now());
+  }
+
+  moveMovieCamera(now) {
+    if (this.movieTime === null) return;
+    const time = this.movieTime;
+    const atomPoint = id => this.atoms.get(id)?.position;
+    const sampleFlow = (step, index, fraction) => {
+      const flow = this.reaction.steps[step]?.flows?.[index];
+      if (!flow) return null;
+      const { from, to } = flow;
+      const arc = makeArc(flowPoint(from, atomPoint), flowPoint(to, atomPoint));
+      const progress = fraction === 'bead' ? 0.15 + 0.64 * smooth(clamp(time - step)) : clamp(fraction);
+      return arc.getPoint(progress);
+    };
+    const { target, offset } = cameraPose(this.shots, time, {
+      box: this.camera.aspect < 1.5 ? this.focusBox : this.fitBox,
+      camera: this.camera,
+      atomPoint,
+      flowPoint: sampleFlow,
+    });
+    if (this.movieEntry) {
+      const entry = this.movieEntry;
+      const blend = THREE.MathUtils.smootherstep(now, entry.started, entry.started + 550);
+      target.lerp(entry.target, 1 - blend);
+      offset.lerp(entry.offset, 1 - blend);
+      if (blend >= 1) this.movieEntry = null;
+    }
+    this.controls.target.copy(target);
+    this.camera.position.copy(target).add(offset);
+    const fit = this.fitDistance();
+    this.controls.minDistance = Math.min(fit * 0.32, offset.length() * 0.9);
+    this.controls.maxDistance = Math.max(fit * 2.75, offset.length() * 1.1);
+    this.updateCamera();
+  }
+
+  takeCameraControl() {
+    if (this.movieTime === null) return;
+    this.movieTime = null;
+    this.movieEntry = null;
+    this.onCameraControl?.();
   }
 
   fitDistance() {
@@ -582,44 +651,64 @@ export class LabScene {
     this.renderer.setSize(width, height, false);
     if (!this.sized) {
       this.sized = true;
-      this.reset();
+      this.frameOverview();
       return;
     }
-    this.setDistance(this.controls.getDistance() * this.fitDistance() / previousFit);
+    if (this.movieTime === null) {
+      this.setDistance(this.controls.getDistance() * this.fitDistance() / previousFit);
+    } else {
+      this.moveMovieCamera(performance.now());
+    }
     this.requestDraw();
   }
 
   reset() {
+    this.takeCameraControl();
+    this.frameOverview();
+  }
+
+  frameOverview() {
     const distance = this.fitDistance();
-    this.controls.minDistance = distance * 0.45;
+    this.controls.minDistance = distance * 0.32;
     this.controls.maxDistance = distance * 2.75;
     this.camera.position.copy(this.target).addScaledVector(CAMERA_DIRECTION, distance);
     this.controls.target.copy(this.target);
-    this.controls.update();
+    this.updateCamera();
     this.requestDraw();
   }
 
   setDistance(distance) {
     const fit = this.fitDistance();
-    this.controls.minDistance = fit * 0.45;
+    this.controls.minDistance = fit * 0.32;
     this.controls.maxDistance = fit * 2.75;
     const zoom = THREE.MathUtils.clamp(distance, this.controls.minDistance, this.controls.maxDistance);
     const offset = new THREE.Vector3().subVectors(this.camera.position, this.controls.target);
     this.camera.position.copy(this.controls.target).add(offset.setLength(zoom));
-    this.controls.update();
+    this.updateCamera();
     this.requestDraw();
   }
 
   zoom(direction) {
+    this.takeCameraControl();
     this.setDistance(this.controls.getDistance() * (direction > 0 ? 0.82 : 1.22));
+  }
+
+  updateCamera() {
+    this.movingCamera = true;
+    this.controls.update();
+    this.movingCamera = false;
   }
 
   requestDraw() {
     if (this.queued) return;
     this.queued = true;
-    requestAnimationFrame(() => {
+    requestAnimationFrame(now => {
       this.queued = false;
       if (!this.width || !this.height) return;
+      if (this.movieEntry) {
+        this.moveMovieCamera(now);
+        if (this.movieEntry) this.requestDraw();
+      }
       for (const flow of this.highlightedFlows) {
         for (const { mesh } of flow.markers) mesh.quaternion.copy(this.camera.quaternion);
       }
