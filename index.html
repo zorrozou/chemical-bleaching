@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta name="description" content="在同一个 3D 场景中追踪漂白反应的原子、化学键和电子去向。">
-  <title>漂白反应实验室 · 3D 分子演示</title>
+  <meta name="description" content="在 3D 场景中观察漂白反应的分子、原子、电子与溶液。">
+  <title>漂白反应实验室 · 3D</title>
   <link rel="stylesheet" href="./lab.css">
   <link rel="stylesheet" href="./lab-scene.css">
   <script type="importmap">
@@ -15,134 +15,103 @@
 </head>
 <body>
   <header class="site-top">
-    <a class="brand" href="./" aria-label="漂白反应实验室首页">
+    <a class="brand" href="./">
       <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-      <span>漂白反应实验室</span>
+      <h1>漂白反应实验室</h1>
     </a>
-    <a class="guide-link" href="#guide">演示说明 <span aria-hidden="true">↘</span></a>
+    <div class="site-actions">
+      <button class="info-button voice-toggle" id="voice-toggle" type="button" aria-pressed="true">语音开</button>
+      <button class="info-button" id="open-info" type="button" aria-haspopup="dialog" aria-controls="guide"><span aria-hidden="true">?</span> 说明</button>
+    </div>
   </header>
 
   <main class="page">
-    <section class="intro" aria-labelledby="page-title">
-      <h1 id="page-title">看见漂白<span>怎样发生</span></h1>
-      <p>转动分子，跟踪断开和生成的键，看看电子从哪里来、到哪里去。</p>
-    </section>
-
     <nav class="reactions" id="reaction-nav" aria-label="选择反应"></nav>
 
-    <section class="workbench" aria-label="交互式漂白反应演示">
-      <article class="stage-card">
-        <div class="stage-toolbar">
-          <div class="stage-heading"><span class="live-dot" aria-hidden="true"></span><h2>分子视图</h2></div>
-          <div class="stage-switches">
-            <button class="toggle" id="electron-toggle" type="button" aria-pressed="true"><i aria-hidden="true"></i>变化标记</button>
-            <button class="toggle" id="labels-toggle" type="button" aria-pressed="true"><i aria-hidden="true"></i>分子标签</button>
+    <section class="studio" aria-label="漂白反应 3D 动画">
+      <div class="stage-view" id="stage-view">
+        <div class="stage-grid" aria-hidden="true"></div>
+        <div id="scene" class="scene" aria-label="分子视图，可拖动旋转、缩放或点选原子"></div>
+
+        <div class="stage-switches" aria-label="场景图层">
+          <button class="toggle" id="electron-toggle" type="button" aria-label="键与电子标记" title="键与电子标记" aria-pressed="true">键 <span aria-hidden="true">·</span> e⁻</button>
+          <button class="toggle" id="labels-toggle" type="button" aria-label="分子标签" title="分子标签" aria-pressed="true">标签</button>
+        </div>
+
+        <div class="macro-panel" id="macro-panel" hidden>
+          <div class="macro-viewport" id="macro-scene" aria-hidden="true"></div>
+          <span class="macro-state" id="macro-state"></span>
+          <button class="macro-focus" id="macro-focus" type="button" aria-pressed="false" aria-label="放大烧杯" title="放大烧杯"><span aria-hidden="true">⤢</span></button>
+        </div>
+        <button class="return-molecule" id="return-molecule" type="button" hidden>↖ 分子</button>
+
+        <div class="stage-tools" aria-label="分子视角">
+          <button type="button" id="zoom-in" title="放大" aria-label="放大">+</button>
+          <button type="button" id="zoom-out" title="缩小" aria-label="缩小">−</button>
+          <button type="button" id="reset-view" title="重置视角" aria-label="重置视角">↺</button>
+        </div>
+
+        <div class="stage-dock">
+          <div class="atom-tracks" id="atom-tracks" hidden>
+            <span class="track-title">追踪</span>
+            <div class="track-list" id="track-list" aria-label="追踪原子"></div>
+            <button class="clear-atom" type="button" id="clear-atom" aria-label="取消原子选择" hidden>×</button>
           </div>
+          <span class="track-path equation" id="track-path" hidden></span>
+          <div class="bond-key" id="bond-key" aria-label="本步的原子成键变化" hidden></div>
+          <div id="atom-label" class="sr-only" role="status"></div>
         </div>
-
-        <button class="flow-guide" id="flow-guide" type="button" aria-controls="scene" hidden>
-          <span class="flow-guide-title" id="flow-guide-title"></span>
-          <span class="flow-guide-path">
-            <span class="flow-site" id="flow-guide-from"></span>
-            <span class="flow-direction"><span id="flow-guide-amount"></span><span aria-hidden="true">→</span></span>
-            <span class="flow-site" id="flow-guide-to"></span>
-          </span>
-          <span class="flow-guide-icon" aria-hidden="true">▶</span>
-        </button>
-
-        <div class="stage-view">
-          <div class="stage-grid" aria-hidden="true"></div>
-          <div id="scene" class="scene" aria-label="拖动旋转分子，滚动或捏合缩放，点击原子查看信息"></div>
-          <div class="stage-tools" aria-label="3D 视角控制">
-            <button type="button" id="zoom-in" title="放大" aria-label="放大">+</button>
-            <button type="button" id="zoom-out" title="缩小" aria-label="缩小">−</button>
-            <button type="button" id="reset-view" title="重置视角" aria-label="重置视角">↺</button>
-          </div>
-          <div class="stage-corner" aria-hidden="true"><b></b><i></i><em></em></div>
-          <div class="atom-popover" id="atom-popover" hidden><span id="atom-label" role="status"></span><button type="button" id="clear-atom" aria-label="取消原子选择">×</button></div>
-          <div id="scene-fallback" class="scene-fallback" hidden>当前浏览器无法启动 3D。仍可通过时间轴和右侧反应解析阅读每一步。</div>
+        <div id="scene-fallback" class="scene-fallback" hidden>
+          <p>当前浏览器无法显示分子 3D。</p>
+          <button class="info-button" id="fallback-info" type="button">查看反应说明</button>
         </div>
+      </div>
 
-        <div class="stage-legend">
-          <div class="element-key" id="element-key" aria-label="元素颜色图例"></div>
-          <div class="view-hint">拖动旋转 <span aria-hidden="true">·</span> 点击原子</div>
-        </div>
-        <div class="bond-key" id="bond-key" aria-label="本步化学键变化" hidden></div>
-
-        <div class="timeline">
-          <div class="transport">
-            <button type="button" class="play" id="play" aria-label="播放"><span aria-hidden="true"></span></button>
+      <div class="timeline">
+        <p class="caption" id="caption" aria-live="off"></p>
+        <div class="transport">
+          <button type="button" class="play" id="play" aria-label="播放中文讲解"><span aria-hidden="true"></span><b>播放</b></button>
+          <div class="scrubber">
             <label class="range" for="progress">
               <span class="sr-only">反应进度</span>
               <input id="progress" type="range" min="0" max="4" value="0" step="0.01">
             </label>
-            <span id="step-counter" class="step-counter" aria-hidden="true"></span>
-            <button type="button" class="replay" id="restart" title="回到起点" aria-label="回到起点">↺</button>
+            <div class="chapters" id="chapters" aria-label="反应步骤"></div>
           </div>
-          <div class="stage-note" id="stage-note">
-            <span class="stage-note-icon" aria-hidden="true">↳</span>
-            <div><h3 id="step-title"></h3><p id="step-caption"></p><p id="step-equation" class="step-equation equation"></p></div>
-          </div>
-          <div class="chapters" id="chapters" aria-label="反应步骤"></div>
+          <button type="button" class="replay" id="restart" title="回到起点" aria-label="回到起点">↺</button>
         </div>
-
-        <section class="atom-tracks" id="atom-tracks" aria-labelledby="track-title" hidden>
-          <div class="track-heading"><h3 id="track-title">原子最后去了哪里？</h3><p>点选一行，再拖动时间轴</p></div>
-          <div class="track-list" id="track-list"></div>
-        </section>
-      </article>
-
-      <aside class="analysis-card" aria-labelledby="analysis-title">
-        <div class="analysis-head">
-          <div class="analysis-kicker"><h2 id="analysis-title">反应解析</h2><span id="reaction-type"></span></div>
-          <h3 id="reaction-name"></h3>
-          <p id="reaction-summary"></p>
-          <div class="equation-box">
-            <div>总反应</div>
-            <div id="reaction-equation" class="equation"></div>
-          </div>
-        </div>
-
-        <section class="analysis-section" aria-labelledby="roles-title">
-          <h3 id="roles-title">谁在参与</h3>
-          <div id="roles" class="roles"></div>
-        </section>
-
-        <section class="analysis-section" aria-labelledby="ledger-title">
-          <h3 id="ledger-title">电子与氧化数</h3>
-          <div id="ledger" class="ledger"></div>
-        </section>
-
-        <section class="analysis-section sample-section" aria-labelledby="sample-title">
-          <h3 id="sample-title">宏观现象</h3>
-          <div class="sample">
-            <div class="sample-item"><i id="before-color" aria-hidden="true"></i><span id="before-caption">反应前</span></div>
-            <span class="sample-arrow" aria-hidden="true">⟶</span>
-            <div class="sample-item"><i id="after-color" aria-hidden="true"></i><span id="after-caption">反应后</span></div>
-          </div>
-          <p id="color-description"></p>
-        </section>
-      </aside>
+        <p class="stage-equation equation" id="step-equation" hidden></p>
+      </div>
     </section>
-
-    <section class="explain" aria-label="步骤详情和演示说明">
-      <article class="detail-card">
-        <h2>当前步骤</h2>
-        <p id="step-detail"></p>
-      </article>
-      <details class="detail-card guide" id="guide">
-        <summary>怎样读这段演示<span aria-hidden="true"></span></summary>
-        <p>球代表原子，连杆代表化学键。跨步骤追踪同一个球，可以看到同一个原子最后去了哪里。</p>
-        <p>紫色箭头表示按氧化数计算的形式电子去向。黄色箭头标出参与重排的电子对，青色箭头标出质子转移。分子的运动和路径经过教学简化。</p>
-        <p>变换时，珊瑚色标出将断开或减弱的键，薄荷色标出新成键或键级增加的位置。</p>
-        <p>在时间轴上拖动可停在任意画面。也可以用键盘方向键调节进度，使用空格播放或暂停。</p>
-        <h3>参考资料</h3>
-        <ul id="sources"></ul>
-      </details>
-    </section>
-
-    <noscript><p class="no-script">请启用 JavaScript 以查看反应和 3D 演示。</p></noscript>
+    <noscript><p>请启用 JavaScript 以查看 3D 动画。</p></noscript>
   </main>
-  <footer class="site-footer"><span>漂白反应实验室</span><a href="https://github.com/zorrozou/chemical-bleaching">项目源码 <span aria-hidden="true">↗</span></a></footer>
+
+  <dialog class="guide" id="guide" aria-labelledby="reaction-name">
+    <div class="guide-header">
+      <div><span id="reaction-type"></span><h2 id="reaction-name"></h2></div>
+      <form method="dialog"><button type="submit" class="close-info" aria-label="关闭说明" autofocus>×</button></form>
+    </div>
+    <div class="guide-body">
+      <p id="reaction-summary"></p>
+      <p class="reaction-equation equation" id="reaction-equation"></p>
+      <section class="guide-step">
+        <h3 id="step-title"></h3>
+        <p id="step-detail"></p>
+      </section>
+      <div class="guide-columns">
+        <section><h3>参与者</h3><ul id="roles"></ul></section>
+        <section><h3>氧化数</h3><ul id="ledger"></ul></section>
+      </div>
+      <section><h3>烧杯</h3><p id="color-description"></p></section>
+      <section>
+        <h3>图例</h3>
+        <label class="number-option"><input id="numbers-toggle" type="checkbox"> 在分子旁显示氧化数和公式</label>
+        <div class="element-key" id="element-key" aria-label="元素颜色"></div>
+        <p>紫色箭头表示按氧化数计算的形式电子去向，金色表示参与成键的电子对，青色表示质子转移。珊瑚色和薄荷色分别标出断键、成键及键级变化。原子运动经过教学简化。</p>
+      </section>
+      <section><h3>参考资料</h3><ul id="sources"></ul></section>
+    </div>
+    <footer><a href="https://github.com/zorrozou/chemical-bleaching">GitHub ↗</a></footer>
+  </dialog>
 </body>
 </html>

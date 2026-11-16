@@ -169,11 +169,20 @@ const hypochlorite = {
     entry('两个次氯酸根的氯', '+1 → −1', '各得 2e⁻，合计 4e⁻。', 'acceptor'),
     entry('钠离子', '+1 → +1', '水中的旁观离子，净离子式中省略。'),
   ],
+  visual: {
+    phases: ['看蓝色', '分子靠近', '电子去哪', '蓝色变淡'],
+    macro: ['蓝色', '蓝色', '蓝色', '蓝色减退'],
+    equations: ['NaClO → Na⁺ + ClO⁻', null, null, null],
+    badges: [
+      { id: 'l-c3', from: '0', to: '+2', tone: 'donor' },
+      { id: 'l-chlorine', from: '+1', to: '−1', tone: 'acceptor' },
+    ],
+  },
   guide: { step: 2, from: '靛蓝胭脂红的两个中央碳', to: '两个 ClO⁻ 中的氯', amount: '4e⁻', kind: 'electron' },
   tracks: [
-    { id: 'l-c3', before: '靛蓝胭脂红中央双键的碳', after: '靛红-5-磺酸根的羰基碳', change: '0 → +2' },
-    { id: 'l-addedO', before: '次氯酸根的氧', after: '靛红-5-磺酸根的羰基氧', change: '−2 → −2' },
-    { id: 'l-chlorine', before: '次氯酸根的氯', after: '游离氯离子 Cl⁻', change: '+1 → −1' },
+    { id: 'l-c3', short: '发色碳', path: ['靛蓝胭脂红²⁻', '靛红-5-磺酸根'], before: '靛蓝胭脂红中央双键的碳', after: '靛红-5-磺酸根的羰基碳', change: '0 → +2' },
+    { id: 'l-addedO', short: '转移氧', path: ['ClO⁻', '靛红-5-磺酸根'], before: '次氯酸根的氧', after: '靛红-5-磺酸根的羰基氧', change: '−2 → −2' },
+    { id: 'l-chlorine', short: '氯', path: ['ClO⁻', 'Cl⁻'], before: '次氯酸根的氯', after: '游离氯离子 Cl⁻', change: '+1 → −1' },
   ],
   color: {
     before: '#2456ac',
@@ -225,11 +234,20 @@ const hydrogenPeroxide = {
     entry('四个过氧化氢氧', '−1 → −2', '各得 1e⁻，合计 4e⁻。', 'acceptor'),
     entry('氢', '+1 → +1', '过氧化氢的氢最终进入水分子。'),
   ],
+  visual: {
+    phases: ['双氧水', '两个氧', '电子去哪', '氧去哪了'],
+    macro: ['蓝色', '蓝色', '蓝色', '蓝色减退'],
+    equations: [null, null, null, peroxideEquation],
+    badges: [
+      { id: 'l-c3', from: '0', to: '+2', tone: 'donor' },
+      { id: 'l-waterO', from: '−1', to: '−2', tone: 'acceptor' },
+    ],
+  },
   guide: { step: 2, from: '靛蓝的两个中央碳', to: '两个 H₂O₂ 中的四个氧', amount: '4e⁻', kind: 'electron' },
   tracks: [
-    { id: 'l-c3', before: '靛蓝中央双键的碳', after: '靛红的羰基碳', change: '0 → +2' },
-    { id: 'l-addedO', before: '左侧 H₂O₂ 的第一个氧', after: '靛红的羰基氧', change: '−1 → −2' },
-    { id: 'l-waterO', before: '左侧 H₂O₂ 的另一个氧', after: '水分子的氧', change: '−1 → −2' },
+    { id: 'l-c3', short: '发色碳', path: ['靛蓝', '靛红'], before: '靛蓝中央双键的碳', after: '靛红的羰基碳', change: '0 → +2' },
+    { id: 'l-addedO', short: '成羰基的氧', path: ['H₂O₂', '靛红'], before: '左侧 H₂O₂ 的第一个氧', after: '靛红的羰基氧', change: '−1 → −2' },
+    { id: 'l-waterO', short: '成水的氧', path: ['H₂O₂', 'H₂O'], before: '左侧 H₂O₂ 的另一个氧', after: '水分子的氧', change: '−1 → −2' },
   ],
   color: {
     before: '#344798',
@@ -362,11 +380,20 @@ const sulfurDioxide = {
     entry('硫', '+4 → +4', '从 SO₂ 到亚硫酸氢根，再到加合物。'),
     entry('中央碳', '+1 → +1', '成键使共轭改变，形式氧化态保持不变。'),
   ],
+  visual: {
+    phases: ['品红色', '遇到水', '褪色', '颜色回来'],
+    macro: ['品红色', '品红色', '褪色', '复色'],
+    equations: [null, 'SO₂ + 2 H₂O ⇌ HSO₃⁻ + H₃O⁺', null, null],
+    badges: [
+      { id: 's-center', from: '+4', to: '+4', tone: 'neutral' },
+      { id: 'f-center', from: '+1', to: '+1', tone: 'neutral' },
+    ],
+  },
   guide: { step: 2, from: 'HSO₃⁻ 的硫', to: '品红中央碳', amount: '1 对成键电子', kind: 'pair' },
   tracks: [
-    { id: 'f-center', before: '品红的中央碳', after: '暂时与硫成键，解离后恢复发色结构', change: '+1 → +1' },
-    { id: 's-center', before: '溶解的 SO₂ 中的硫', after: '进入 HSO₃⁻，与品红形成可逆的 C–S 键', change: '+4 → +4' },
-    { id: 's-h3', before: '参与水合的水分子中的氢', after: '在 HSO₃⁻ 与水之间往返转移', change: '+1 → +1' },
+    { id: 'f-center', short: '发色碳', path: ['品红⁺', '加合 → 复色'], before: '品红的中央碳', after: '暂时与硫成键，解离后恢复发色结构', change: '+1 → +1' },
+    { id: 's-center', short: '硫', path: ['SO₂', 'HSO₃⁻ ↔ 加合物'], before: '溶解的 SO₂ 中的硫', after: '进入 HSO₃⁻，与品红形成可逆的 C–S 键', change: '+4 → +4' },
+    { id: 's-h3', short: '转移氢', path: ['H₂O', 'HSO₃⁻ ↔ H₂O'], before: '参与水合的水分子中的氢', after: '在 HSO₃⁻ 与水之间往返转移', change: '+1 → +1' },
   ],
   color: {
     before: '#bd3682',
@@ -391,7 +418,7 @@ const sulfurDioxide = {
     step('生成 C–S 键', '亚硫酸氢根的硫与中央碳成键。',
       '中央碳原有的共轭中断。箭头表示形成共价键的电子对，形式氧化态保持不变。',
       bisulfiteEquation, sulfurScene('adduct'), [
-        { from: 's-center', to: 'f-center', label: '成键电子对', kind: 'pair' },
+        { from: 's-center', to: 'f-center', label: '1 对 e⁻', kind: 'pair' },
         { from: 's-o3', to: 'v-o', label: 'H⁺', kind: 'proton' },
       ]),
     step('解离并复色', '逆转加成，恢复品红的共轭发色结构。',
@@ -477,11 +504,20 @@ const sodiumPeroxide = {
     entry('生成 H₂O 的两个氧', '−1 → −2', '各得 1e⁻，合计 2e⁻。', 'acceptor'),
     entry('水解阶段的氧', '−1 → −1', '由过氧根进入过氧化氢。旁观离子 Na⁺ 在图中省略。'),
   ],
+  visual: {
+    phases: ['过氧根', '氢搬家', '电子去哪', '冒气泡'],
+    macro: ['澄清', '澄清', '澄清', 'O₂↑'],
+    equations: [null, peroxideHydrolysis, null, disproportionation],
+    badges: [
+      { id: 'a-o1', from: '−1', to: '0', tone: 'donor' },
+      { id: 'b-o1', from: '−1', to: '−2', tone: 'acceptor' },
+    ],
+  },
   guide: { step: 2, from: '左侧 H₂O₂ 的两个氧', to: '右侧 H₂O₂ 的两个氧', amount: '2e⁻', kind: 'electron' },
   tracks: [
-    { id: 'a-o1', before: '左侧过氧根的氧', after: '氧气 O₂ 中的氧', change: '−1 → 0' },
-    { id: 'b-o1', before: '右侧过氧根的氧', after: '水分子的氧', change: '−1 → −2' },
-    { id: 'a-w-h2', before: '左侧水分子的氢', after: '先转到过氧根，最终进入右侧的水分子', change: '+1 → +1' },
+    { id: 'a-o1', short: '成氧气的氧', path: ['O₂²⁻', 'O₂'], before: '左侧过氧根的氧', after: '氧气 O₂ 中的氧', change: '−1 → 0' },
+    { id: 'b-o1', short: '成水的氧', path: ['O₂²⁻', 'H₂O'], before: '右侧过氧根的氧', after: '水分子的氧', change: '−1 → −2' },
+    { id: 'a-w-h2', short: '转移氢', path: ['左侧 H₂O', '右侧 H₂O'], before: '左侧水分子的氢', after: '先转到过氧根，最终进入右侧的水分子', change: '+1 → +1' },
   ],
   color: {
     before: '#deede8',

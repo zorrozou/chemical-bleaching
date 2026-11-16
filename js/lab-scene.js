@@ -19,6 +19,8 @@ const FLOW_STYLES = {
 
 const FLOW_ORIGIN = '#ffb487';
 const FLOW_DESTINATION = '#c6aaff';
+const TRACK_COLOR = '#f0dbff';
+const CUE_COLOR = '#8af4dc';
 const BOND_BREAK = new THREE.Color('#ff8c85');
 const BOND_FORM = new THREE.Color('#6ef2c7');
 const clamp = value => THREE.MathUtils.clamp(value, 0, 1);
@@ -46,6 +48,12 @@ function createLabel(parent, text, className) {
   element.hidden = true;
   parent.append(element);
   return element;
+}
+
+function overlapArea(a, b) {
+  const width = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+  const height = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+  return Math.max(0, width) * Math.max(0, height);
 }
 
 function setOpacity(mesh, opacity) {
@@ -103,6 +111,8 @@ export class LabScene {
     this.atoms = new Map();
     this.bonds = new Map();
     this.stepLayers = [];
+    this.highlightedFlows = [];
+    this.cueRings = [];
     this.root = new THREE.Group();
     this.scene.add(this.root);
     this.sphere = new THREE.SphereGeometry(1, 36, 24);
@@ -158,6 +168,7 @@ export class LabScene {
     this.overlay.replaceChildren();
     this.atoms.clear();
     this.bonds.clear();
+    this.cueRings = [];
     this.reaction = reaction;
     this.fitBox.makeEmpty();
     this.stepBoxes = reaction.steps.map((step, index) => {
@@ -200,6 +211,9 @@ export class LabScene {
     }));
     this.halo.visible = false;
     this.root.add(this.halo);
+    this.trackTrace = this.makeTrackTrace();
+    this.oxidationBadges = (reaction.visual?.badges ?? []).map(spec => this.makeAtomBadge(spec));
+    this.trackBadge = this.makeAtomBadge({ tone: 'track' });
 
     for (const step of reaction.steps) {
       for (const bond of step.scene.bonds) {
@@ -212,6 +226,92 @@ export class LabScene {
     this.highlightedFlows = [];
     this.reset();
     this.render(0, 1, { electron: true, labels: true });
+  }
+
+  makeTrackTrace() {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+    geometry.setAttribute('lineDistance', new THREE.BufferAttribute(new Float32Array(2), 1));
+    const trail = new THREE.Line(geometry, new THREE.LineDashedMaterial({
+      color: TRACK_COLOR, dashSize: 0.095, gapSize: 0.115, transparent: true, opacity: 0.72,
+      depthTest: false, depthWrite: false, toneMapped: false,
+    }));
+    const origin = new THREE.Mesh(this.ring, new THREE.MeshBasicMaterial({
+      color: TRACK_COLOR, transparent: true, opacity: 0.48, depthTest: false,
+      depthWrite: false, toneMapped: false,
+    }));
+    trail.frustumCulled = false;
+    trail.renderOrder = 4;
+    origin.renderOrder = 4;
+    const group = new THREE.Group();
+    group.add(trail, origin);
+    group.visible = false;
+    this.root.add(group);
+    return { group, origin, trail };
+  }
+
+  makeAtomBadge(spec) {
+    const element = createLabel(this.overlay, '', 'lab-scene-number lab-scene-number--' + spec.tone);
+    const leader = document.createElement('i');
+    leader.className = 'lab-scene-number-line lab-scene-number--' + spec.tone;
+    leader.hidden = true;
+    this.overlay.append(leader);
+    return { ...spec, element, leader, active: false };
+  }
+
+  updateAtomBadge(badge, active, text = '') {
+    badge.active = active;
+    if (!active) {
+      badge.element.hidden = true;
+      badge.leader.hidden = true;
+    } else if (badge.element.textContent !== text) {
+      badge.element.textContent = text;
+      badge.measure = null;
+    }
+  }
+
+  updateAtomTracking(selectedAtom, previous) {
+    const atom = this.atoms.get(selectedAtom);
+    this.halo.visible = !!atom?.visible;
+    if (this.halo.visible) {
+      this.halo.position.copy(atom.position);
+      this.halo.scale.copy(atom.scale).multiplyScalar(1.12);
+    }
+    const from = previous.positions[selectedAtom];
+    const trace = this.trackTrace;
+    trace.group.visible = !!from && this.halo.visible;
+    if (!trace.group.visible) return;
+    trace.origin.position.fromArray(from);
+    trace.group.visible = trace.origin.position.distanceToSquared(atom.position) > 0.055;
+    if (!trace.group.visible) return;
+    trace.origin.scale.setScalar(atom.scale.x * 0.74);
+    const positions = trace.trail.geometry.getAttribute('position');
+    positions.setXYZ(0, ...from);
+    positions.setXYZ(1, atom.position.x, atom.position.y, atom.position.z);
+    positions.needsUpdate = true;
+    const distances = trace.trail.geometry.getAttribute('lineDistance');
+    distances.setX(1, trace.origin.position.distanceTo(atom.position));
+    distances.needsUpdate = true;
+  }
+
+  updateCueRings(ids, phase) {
+    const atoms = ids.map(id => this.atoms.get(id)).filter(atom => atom?.visible);
+    for (const [index, atom] of atoms.entries()) {
+      if (!this.cueRings[index]) {
+        const ring = new THREE.Mesh(this.ring, new THREE.MeshBasicMaterial({
+          color: CUE_COLOR, transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
+        }));
+        ring.renderOrder = 4;
+        this.cueRings[index] = ring;
+        this.root.add(ring);
+      }
+      const ring = this.cueRings[index];
+      const pulse = Math.sin(Math.PI * phase);
+      ring.position.copy(atom.position);
+      ring.scale.setScalar(atom.scale.x * (1.43 + pulse * 0.09));
+      setOpacity(ring, 0.77 + pulse * 0.15);
+    }
+    for (let index = atoms.length; index < this.cueRings.length; index += 1) this.cueRings[index].visible = false;
   }
 
   makeBond([a, b, order = 1]) {
@@ -354,7 +454,9 @@ export class LabScene {
     }
   }
 
-  render(stepIndex, fraction, { electron = true, labels = true, selectedAtom = null } = {}) {
+  render(stepIndex, fraction, {
+    electron = true, labels = true, selectedAtom = null, cueAtoms = [], educational = false,
+  } = {}) {
     if (!this.reaction) return;
     const index = Math.max(0, Math.min(this.reaction.steps.length - 1, stepIndex));
     const current = this.reaction.steps[index].scene;
@@ -414,12 +516,24 @@ export class LabScene {
       }
     }
 
-    const atom = this.atoms.get(selectedAtom);
-    this.halo.visible = !!atom?.visible;
-    if (this.halo.visible) {
-      this.halo.position.copy(atom.position);
-      this.halo.scale.copy(atom.scale).multiplyScalar(1.12);
+    const guideStep = this.reaction.guide?.step ?? Infinity;
+    this.updateCueRings(this.highlightedFlows.length ? [] : cueAtoms, phase);
+    const showOxidation = electron && !educational && index >= guideStep;
+    const showResult = index > guideStep && blend >= 0.55;
+    let selectedHasBadge = false;
+    for (const badge of this.oxidationBadges) {
+      const active = showOxidation && this.atoms.get(badge.id)?.visible;
+      const value = showResult ? badge.to : `${badge.from} → ${badge.to}`;
+      const selected = active && badge.id === selectedAtom;
+      badge.element.classList.toggle('is-selected', selected);
+      selectedHasBadge ||= selected;
+      this.updateAtomBadge(badge, active, `${this.reaction.atoms[badge.id]} ${value}`);
+      if (active) badge.element.style.setProperty('--number-progress', `${index > guideStep ? 100 : phase * 100}%`);
     }
+    this.trackBadge.id = selectedAtom;
+    this.updateAtomBadge(this.trackBadge, !!this.atoms.get(selectedAtom)?.visible && !selectedHasBadge,
+      this.reaction.atoms[selectedAtom]);
+    this.updateAtomTracking(selectedAtom, previous);
     this.requestDraw();
   }
 
@@ -461,6 +575,8 @@ export class LabScene {
     const previousFit = this.fitDistance();
     this.width = width;
     this.height = height;
+    for (const badge of this.oxidationBadges ?? []) badge.measure = null;
+    if (this.trackBadge) this.trackBadge.measure = null;
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
@@ -507,6 +623,8 @@ export class LabScene {
       for (const flow of this.highlightedFlows) {
         for (const { mesh } of flow.markers) mesh.quaternion.copy(this.camera.quaternion);
       }
+      for (const ring of this.cueRings) if (ring.visible) ring.quaternion.copy(this.camera.quaternion);
+      if (this.trackTrace?.group.visible) this.trackTrace.origin.quaternion.copy(this.camera.quaternion);
       this.renderer.render(this.scene, this.camera);
       if (!this.activeLayer) return;
       for (const item of this.labelLayer.labels) {
@@ -515,15 +633,97 @@ export class LabScene {
       for (const flow of this.activeLayer.flows) {
         if (flow.group.visible) this.projectLabel(flow.label, flow.at);
       }
+      this.layoutAtomBadges();
     });
   }
 
-  projectLabel(element, point) {
+  layoutAtomBadges() {
+    const badges = [...this.oxidationBadges, this.trackBadge].filter(badge => badge.active);
+    if (!badges.length) return;
+    const labels = [
+      ...this.labelLayer.labels.map(item => item.element),
+      ...this.activeLayer.flows.map(flow => flow.label),
+    ];
+    const overlayBounds = this.overlay.getBoundingClientRect();
+    const occupied = labels.filter(element => !element.hidden).map(element => {
+      const { left, top, right, bottom } = element.getBoundingClientRect();
+      return {
+        left: left - overlayBounds.left - 4, top: top - overlayBounds.top - 4,
+        right: right - overlayBounds.left + 4, bottom: bottom - overlayBounds.top + 4,
+      };
+    });
+    for (const atom of this.atoms.values()) {
+      if (!atom.visible) continue;
+      const center = this.screenPoint(atom.position);
+      if (!center) continue;
+      const radius = this.atomPixels(atom);
+      occupied.push({
+        left: center.x - radius, top: center.y - radius, right: center.x + radius, bottom: center.y + radius,
+      });
+    }
+    for (const badge of badges) this.placeAtomBadge(badge, occupied);
+  }
+
+  screenPoint(point) {
     const projected = this.projected.copy(point).project(this.camera);
-    const visible = Math.abs(projected.x) < 0.98 && Math.abs(projected.y) < 0.96 && Math.abs(projected.z) < 1;
-    element.hidden = !visible;
-    if (!visible) return;
-    element.style.left = `${(0.5 + projected.x / 2) * this.width}px`;
-    element.style.top = `${(0.5 - projected.y / 2) * this.height}px`;
+    if (Math.abs(projected.x) >= 0.98 || Math.abs(projected.y) >= 0.96 || Math.abs(projected.z) >= 1) return null;
+    return { x: (0.5 + projected.x / 2) * this.width, y: (0.5 - projected.y / 2) * this.height };
+  }
+
+  atomPixels(atom) {
+    const distance = this.camera.position.distanceTo(atom.position);
+    return atom.scale.x * this.height / (2 * distance * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
+  }
+
+  placeAtomBadge(badge, occupied) {
+    const atom = this.atoms.get(badge.id);
+    const center = this.screenPoint(atom.position);
+    badge.element.hidden = !center;
+    badge.leader.hidden = !center;
+    if (!center) return;
+    badge.measure ??= { halfWidth: badge.element.offsetWidth / 2 + 3, halfHeight: badge.element.offsetHeight / 2 + 3 };
+    const { halfWidth, halfHeight } = badge.measure;
+    const x = center.x;
+    const y = center.y;
+    const radius = this.atomPixels(atom);
+    const side = x < this.width / 2 ? -1 : 1;
+    const horizontal = halfWidth + radius + 15;
+    const vertical = halfHeight + radius + 13;
+    const options = [
+      [side * horizontal, -vertical], [side * horizontal, vertical], [side * horizontal, 0],
+      [0, -vertical * 1.65], [0, vertical * 1.65],
+      [-side * horizontal, -vertical], [-side * horizontal, vertical],
+      [side * horizontal * 1.6, -vertical], [side * horizontal * 1.6, vertical],
+    ];
+    let best;
+    for (const [dx, dy] of options) {
+      const left = THREE.MathUtils.clamp(x + dx - halfWidth, 3, this.width - 2 * halfWidth - 3);
+      const top = THREE.MathUtils.clamp(y + dy - halfHeight, 3, this.height - 2 * halfHeight - 3);
+      const box = { left, top, right: left + 2 * halfWidth, bottom: top + 2 * halfHeight };
+      const overlap = occupied.reduce((total, other) => total + overlapArea(box, other), 0);
+      if (!best || overlap < best.overlap) best = { box, overlap };
+      if (overlap === 0) break;
+    }
+    const left = best.box.left + halfWidth;
+    const top = best.box.top + halfHeight;
+    occupied.push(best.box);
+    badge.element.style.left = `${left}px`;
+    badge.element.style.top = `${top}px`;
+    const dx = left - x;
+    const dy = top - y;
+    const distance = Math.hypot(dx, dy);
+    const edge = Math.min(radius, distance * 0.6);
+    badge.leader.style.left = `${x + dx * edge / (distance || 1)}px`;
+    badge.leader.style.top = `${y + dy * edge / (distance || 1)}px`;
+    badge.leader.style.width = `${distance - edge}px`;
+    badge.leader.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+  }
+
+  projectLabel(element, point) {
+    const location = this.screenPoint(point);
+    element.hidden = !location;
+    if (!location) return;
+    element.style.left = `${location.x}px`;
+    element.style.top = `${location.y}px`;
   }
 }

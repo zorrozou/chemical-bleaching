@@ -21,7 +21,8 @@
 }
 
 .lab-scene-tag,
-.lab-scene-flow {
+.lab-scene-flow,
+.lab-scene-number {
   position: absolute;
   transform: translate(-50%, -50%);
   white-space: nowrap;
@@ -55,3 +56,30 @@
 
 .lab-scene-flow--pair { color: #ffc88f; }
 .lab-scene-flow--proton { color: #9be4dd; }
+
+.lab-scene-number {
+  z-index: 2;
+  padding: 0.2rem 0.36rem;
+  border: 1px solid color-mix(in srgb, var(--number), transparent 46%);
+  border-radius: 0.35rem;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--number), transparent 89%) var(--number-progress, 0%), transparent 0), rgb(22 15 36 / 96%);
+  color: var(--number);
+  font-size: clamp(0.64rem, 1.14vw, 0.78rem);
+  font-weight: 730;
+  letter-spacing: 0.01em;
+  box-shadow: 0 2px 10px rgb(10 5 20 / 42%);
+}
+
+.lab-scene-number.is-selected,
+.lab-scene-number--track { --number: #f0dbff; }
+.lab-scene-number.is-selected { border-style: dashed; }
+.lab-scene-number--donor { --number: #ffcbac; }
+.lab-scene-number--acceptor { --number: #d7c0ff; }
+.lab-scene-number--neutral { --number: #ede3ff; }
+
+.lab-scene-number-line {
+  position: absolute;
+  height: 1px;
+  background: color-mix(in srgb, var(--number), transparent 40%);
+  transform-origin: left center;
+}
