@@ -1,0 +1,75 @@
+/* The controls share the journal palette; atom and electron colours remain the scientific key. */
+:root {
+  --page: var(--journal-paper);
+  --ink: var(--journal-ink);
+  --panel: #1b211d;
+  --border: #5b6053;
+  --muted: #c4c5b8;
+  --accent: var(--journal-brass);
+}
+body { background: var(--journal-paper); font-family: var(--journal-sans); }
+button:focus-visible, a:focus-visible, input:focus-visible { outline-color: #ad7548; }
+.px-mast { justify-content: flex-start; padding-inline: max(16px, calc((100vw - 1444px) / 2)); }
+.px-mast .site-actions { padding-left: 14px; border-left: 1px solid var(--journal-line); }
+.px-mast .info-button, .scene-fallback .info-button { color: var(--journal-paper); background: #262c25; border-color: #666957; border-radius: 3px; }
+.px-mast .voice-toggle[aria-pressed=true] { color: #f2d7b3; border-color: #ad8d68; }
+.px-mast .info-button:hover { background: #3d4134; }
+.page { margin-block-start: clamp(12px, 2vw, 26px); padding-bottom: clamp(16px, 3vw, 36px); }
+.reactions { gap: 0; border-bottom: 1px solid #8b897b; }
+.reaction-button { position: relative; border: none; border-radius: 0; color: var(--journal-ink); background: transparent; }
+.reaction-button:hover { background: #e8e3d6; }
+.reaction-button[aria-pressed=true] { color: #542e1e; background: #e7dfce; box-shadow: inset 0 -3px #9c593a; }
+.reaction-formula { font-family: var(--journal-serif); color: inherit; }
+.reaction-label { color: #57594d; }
+.studio { color: var(--journal-paper); border: 1px solid #535a4b; border-radius: 3px; box-shadow: none; background: #1a201b; }
+.stage-view {
+  background: radial-gradient(ellipse at 49% 48%, #3d4942, #1c2823 53%, #101510 95%);
+  border-bottom-color: #606251;
+}
+.stage-grid::before { background-image: linear-gradient(#d9c3a122 1px,transparent 1px),linear-gradient(90deg,#d9c3a122 1px,transparent 1px); }
+.stage-grid::after { opacity: .18; }
+.stage-optics { color: #dabc92; }
+.stage-tools, .toggle, .return-molecule, .clear-atom, .track-row, .replay, .chapter { color: #f1eada; background: #262d25; border-color: #646957; border-radius: 3px; }
+.stage-tools { border: 1px solid #727562; }
+.stage-tools button { color: #f2e8d8; }
+.stage-tools button + button { border-color: #5a5f50; }
+.stage-tools button:hover, .toggle:hover, .track-row:hover, .replay:hover, .chapter:hover { background: #3d4034; border-color: #af9575; }
+.toggle[aria-pressed=true], .camera-toggle[aria-pressed=true], .track-row[aria-pressed=true], .chapter[aria-current=step] {
+  color: #f6e1bf; border-color: #b59a73; background: #403d30; box-shadow: none;
+}
+.camera-toggle[aria-pressed=true] i { background: var(--journal-brass); box-shadow: none; }
+.toggle span, .stage-equation, .equation { color: #e2c6a4; }
+.macro-panel, .stage-view[data-screening=true]:not([data-focus=macro]) .macro-panel { border-color: #908670; }
+.macro-state { color: #f2e8d8; text-shadow: 0 1px 2px #181c18; }
+.timeline { background: #1c221d; }
+.caption { color: #f1ecdf; background: #2a3028; border-radius: 2px; }
+.track-path, .atom-tracks { background: #20271fed; color: #e8ddca; border-color: #626758; border-radius: 3px; }
+.track-title { color: #d2d0c0; }
+.play, .play:hover { color: #20241d; border-radius: 3px; border-color: #dcc3a2; background: #e2c7a1; }
+.range input { background: linear-gradient(90deg,#d1ad7f var(--progress, 0%),#51594b var(--progress, 0%)); }
+.range input::-webkit-slider-thumb { background: #e5c69e; border-color: #fff0d6; }
+.range input::-moz-range-thumb { background: #e5c69e; border-color: #fff0d6; }
+.guide { color-scheme: light; border: 1px solid #928c7c; border-radius: 3px; color: var(--journal-ink); background: var(--journal-paper); }
+.guide::backdrop { background: #121713c4; }
+.guide-header { border-color: #bab5a6; }
+.guide-header h2 { font: 600 27px/1.35 var(--journal-serif); }
+.guide-header span, .guide a, .guide-annotated { color: #88492c; }
+.guide-body, .number-option, .guide-body h3 { color: var(--journal-ink); }
+.guide-body h3 { font: 600 17px/1.4 var(--journal-serif); }
+.reaction-equation, .close-info { background: #e7e0cf; border-color: #b7a990; color: #5b3e2c; border-radius: 2px; }
+.number-option input { accent-color: #874e30; }
+.guide footer { border-color: #bab5a6; }
+.legacy-dive { margin: 0; min-height: 100vh; color: var(--journal-ink); }
+.legacy-dive main { width: min(42rem, calc(100% - 40px)); margin: 15vh auto 0; }
+.legacy-dive main h1 { font-family: var(--journal-serif); }
+.legacy-dive main a { color: #88492c; }
+@media (max-width: 600px) {
+  .px-mast { flex-wrap: wrap; gap: 0 14px; padding: 8px 12px; }
+  .px-mast:has(.site-actions) .px-brand { order: 0; }
+  .px-mast:has(.site-actions) .px-index { order: 1; }
+  .px-mast:has(.site-actions)::after { content: ""; order: 2; flex-basis: 100%; height: 7px; }
+  .px-mast:has(.site-actions) h1 { order: 3; }
+  .px-mast .site-actions { order: 4; margin-left: auto; padding-left: 0; border: none; }
+  .page { margin-block-start: 8px; }
+  .px-mast .info-button { min-height: 32px; }
+}
