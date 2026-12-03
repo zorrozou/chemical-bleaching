@@ -106,12 +106,12 @@ export class LabScene {
       if (this.orbiting && !this.movingCamera) this.takeCameraControl();
       this.requestDraw();
     });
-    this.scene.add(new THREE.HemisphereLight(0xded7ff, 0x39255e, 1.25));
+    this.scene.add(new THREE.HemisphereLight(0xf6f3e9, 0x304b42, 1.25));
     const key = new THREE.DirectionalLight(0xffefe6, 2.8);
     key.position.set(-3, 5, 6);
-    const rim = new THREE.DirectionalLight(0xb98aff, 2.5);
+    const rim = new THREE.DirectionalLight(0xc6ded6, 2.1);
     rim.position.set(4, 2, -5);
-    const fill = new THREE.DirectionalLight(0xb4bbff, 0.8);
+    const fill = new THREE.DirectionalLight(0xd4e8eb, 0.7);
     fill.position.set(4, -3, 3);
     this.scene.add(key, rim, fill);
 
@@ -330,7 +330,7 @@ export class LabScene {
     const runs = Array.from({ length: order }, () => [a, b].map(id => {
       const color = ELEMENTS[this.reaction.atoms[id]].color;
       const material = new THREE.MeshStandardMaterial({
-        color: new THREE.Color(color).lerp(new THREE.Color('#b5a4cc'), 0.58),
+        color: new THREE.Color(color).lerp(new THREE.Color('#bdc5be'), 0.58),
         roughness: 0.44, metalness: 0.14, transparent: true,
       });
       const mesh = new THREE.Mesh(this.cylinder, material);

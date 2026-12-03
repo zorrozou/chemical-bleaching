@@ -1,27 +1,27 @@
-// Timings in seconds for assets/narration. Generated from lab-lesson.js.
+// Seconds measured on the mandarin-2 narration masters. Cue is relative to the chapter.
 export const CLIPS = {
   naclo: [
-    { start: 0, duration: 7.935, cue: 2.895 },
-    { start: 7.935, duration: 7.815, cue: 4.225 },
-    { start: 15.75, duration: 10.635, cue: 6.415 },
-    { start: 26.385, duration: 8.525, cue: 5.895 },
+    { start: 0, duration: 10.495, cue: 4.14 },
+    { start: 10.495, duration: 10.57, cue: 5.475 },
+    { start: 21.065, duration: 10.38, cue: 5.69 },
+    { start: 31.445, duration: 10.875, cue: 5.495 },
   ],
   h2o2: [
-    { start: 0, duration: 8.785, cue: 3.065 },
-    { start: 8.785, duration: 7.035, cue: 4.245 },
-    { start: 15.82, duration: 9.685, cue: 5.895 },
-    { start: 25.505, duration: 7.675, cue: 5.495 },
+    { start: 0, duration: 10.015, cue: 2.765 },
+    { start: 10.015, duration: 11.31, cue: 4.965 },
+    { start: 21.325, duration: 12.415, cue: 7.745 },
+    { start: 33.74, duration: 11.18, cue: 6.2 },
   ],
   so2: [
-    { start: 0, duration: 8.485, cue: 3.135 },
-    { start: 8.485, duration: 8.215, cue: 4.985 },
-    { start: 16.7, duration: 7.555, cue: 3.815 },
-    { start: 24.255, duration: 5.855, cue: 3.045 },
+    { start: 0, duration: 10.315, cue: 4.98 },
+    { start: 10.315, duration: 11.04, cue: 5.885 },
+    { start: 21.355, duration: 12.095, cue: 5.315 },
+    { start: 33.45, duration: 10.56, cue: 5.565 },
   ],
   na2o2: [
-    { start: 0, duration: 6.085, cue: 2.535 },
-    { start: 6.085, duration: 7.955, cue: 4.945 },
-    { start: 14.04, duration: 7.555, cue: 4.355 },
-    { start: 21.595, duration: 7.585, cue: 3.645 },
+    { start: 0, duration: 12.075, cue: 5.485 },
+    { start: 12.075, duration: 10.27, cue: 5.445 },
+    { start: 22.345, duration: 12.65, cue: 7.765 },
+    { start: 34.995, duration: 10.425, cue: 5.565 },
   ],
 };

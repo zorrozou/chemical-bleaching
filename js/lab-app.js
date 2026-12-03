@@ -1,9 +1,9 @@
 import { REACTIONS } from './lab-data.js';
-import { ELEMENTS, LabScene } from './lab-scene.js';
+import { ELEMENTS, LabScene } from './lab-scene.js?v=field-2';
 import { MacroView } from './lab-macro.js';
-import { LESSONS } from './lab-lesson.js';
-import { CLIPS } from './lab-clips.js';
-import { SHOTS, MACRO_SHOTS } from './lab-shots.js';
+import { LESSONS } from './lab-lesson.js?v=mandarin-2';
+import { CLIPS } from './lab-clips.js?v=mandarin-2';
+import { SHOTS, MACRO_SHOTS } from './lab-shots.js?v=mandarin-2';
 
 const byId = id => document.getElementById(id);
 const reactionNav = byId('reaction-nav');
@@ -130,6 +130,7 @@ function createSource(item) {
 
 function buildGuide() {
   text('reaction-type', reaction.type);
+  text('lesson-kind', reaction.type);
   text('reaction-name', `${reaction.name} · ${reaction.formula}`);
   text('reaction-summary', reaction.summary);
   text('reaction-equation', reaction.equation);
@@ -213,14 +214,17 @@ function loadReaction(item, requestedStep = 0) {
   selectedAtom = null;
   soundFailed = false;
   replaySharedChapter = requestedStep > 0;
-  speaker.src = new URL(`../assets/narration/${item.id}.mp3?v=serena-1`, import.meta.url).href;
+  speaker.src = new URL(`../assets/narration/${item.id}.mandarin-2.mp3`, import.meta.url).href;
   reactionButtons.forEach((button, index) => {
     button.setAttribute('aria-pressed', String(REACTIONS[index] === reaction));
   });
   progress.max = String(reaction.steps.length);
   chapterButtons = reaction.steps.map((_, index) => {
     const lesson = LESSONS[item.id][index];
-    const button = element('button', 'chapter', item.visual.phases[index]);
+    const button = element('button', 'chapter');
+    const ordinal = element('span', 'chapter-number', String(index + 1).padStart(2, '0'));
+    ordinal.setAttribute('aria-hidden', 'true');
+    button.append(ordinal, element('span', '', item.visual.phases[index]));
     button.type = 'button';
     button.title = lesson.title;
     button.setAttribute('aria-label', `第 ${index + 1} 幕，${lesson.title}`);
@@ -284,6 +288,8 @@ function showStep(index) {
     else button.removeAttribute('aria-current');
   });
   progress.setAttribute('aria-valuetext', `第 ${index + 1} 幕，${LESSONS[reaction.id][index].title}`);
+  text('lesson-title', LESSONS[reaction.id][index].title);
+  text('lesson-count', `第 ${index + 1} / ${reaction.steps.length} 幕`);
   text('step-title', step.title);
   text('step-detail', step.detail);
   showBondChanges(index);
@@ -360,7 +366,9 @@ function measureFilm() {
 
 function syncFilm() {
   const screening = cinematic && Boolean(macro) && stage.dataset.focus !== 'macro';
-  const amount = screening && filmSize ? mixMacro(position) : 0;
+  // The poster shows both scales before the first shot moves towards the beaker.
+  const opening = Math.min(1, position / 0.1);
+  const amount = screening && filmSize ? mixMacro(position) * opening * opening * (3 - 2 * opening) : 0;
   if (Math.abs(amount - lastMacroAmount) < 0.0001) return;
   lastMacroAmount = amount;
   stage.dataset.screening = String(amount > 0.001);
@@ -477,7 +485,7 @@ function tick(now) {
   lastTime = now;
   const next = useAudio
     ? speaker.ended ? reaction.steps.length : Math.max(position, positionAt(speaker.currentTime))
-    : position + delta / 3800;
+    : positionAt(timeAt(position) + delta / 1000);
   if (next >= playbackLimit) {
     setPosition(playbackLimit);
     stopPlayback();

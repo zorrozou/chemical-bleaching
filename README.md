@@ -31,5 +31,5 @@ python3 -m http.server 8000
 - `js/lab-scene.js` 渲染 3D 分子、键及转移箭头。
 - `js/lab-shots.js` 编排各反应的镜头和烧杯取景。`js/lab-camera.js` 在关键帧之间连续移动视角。
 - `js/lab-macro.js` 渲染随反应变化的 3D 烧杯。
-- `js/lab-lesson.js` 保存讲解文本和场景聚焦标记。`js/lab-clips.js` 对应 `assets/narration/` 中随站点提供的普通话音频，音频使用 [Qwen3-TTS](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice) 的 Serena 普通话音色生成。
+- `js/lab-lesson.js` 保存字幕和场景聚焦标记。四条普通话讲解都用 [Kokoro v1.1-zh](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) 的男声 `zm_010` 离线生成，并校正「分子」「原子」「电子」等词的读音。当前音频为 `assets/narration/*.mandarin-2.mp3`，每幕的开始时间、时长和第二句字幕的出现时间记录在 `js/lab-clips.js`。
 - `js/lab-app.js` 同步视图、时间轴、语音和字幕。

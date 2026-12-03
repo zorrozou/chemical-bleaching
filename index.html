@@ -3,89 +3,94 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light dark">
   <meta name="description" content="在 3D 场景中观察漂白反应的分子、原子、电子与溶液。">
   <title>化学漂白 · 视差手记 Parallax</title>
-  <link rel="stylesheet" href="./lab.css">
-  <link rel="stylesheet" href="./lab-scene.css">
+  <link rel="stylesheet" href="./lab.css?v=field-2">
+  <link rel="stylesheet" href="./lab-scene.css?v=field-2">
   <link rel="icon" type="image/png" href="./journal/mark.png">
-    <meta name="theme-color" content="#141614">
-    <link rel="stylesheet" href="./journal/parallax.css">
-  <link rel="stylesheet" href="./journal/chemistry.css">
+  <meta name="theme-color" content="#141614">
+  <link rel="stylesheet" href="./journal/parallax.css">
+  <link rel="stylesheet" href="./journal/chemistry.css?v=field-2">
   <script type="importmap">
     {"imports":{"three":"./assets/three.module.js"}}
   </script>
-  <script type="module" src="./js/lab-app.js"></script>
+  <script type="module" src="./js/lab-app.js?v=field-2"></script>
 </head>
 <body>
   <header class="px-mast">
     <a class="px-brand" href="https://zorrozou.online/" aria-label="视差手记 · Parallax 首页"><em lang="en">Parallax</em><small>视差手记</small></a>
-    <h1>化学漂白</h1>
-    <a class="px-index" href="https://zorrozou.online/#experiments">实验室 ↗</a>
-    <div class="site-actions">
-      <button class="info-button voice-toggle" id="voice-toggle" type="button" aria-pressed="true">语音开</button>
-      <button class="info-button" id="open-info" type="button" aria-haspopup="dialog" aria-controls="guide"><span aria-hidden="true">?</span> 说明</button>
-    </div>
+    <a class="px-index" href="https://zorrozou.online/#experiments">返回实验室 ↗</a>
   </header>
 
   <main class="page">
+    <div class="lab-heading">
+      <h1>化学漂白 <em lang="en">Bleaching</em></h1>
+      <button class="guide-link" id="open-info" type="button" aria-haspopup="dialog" aria-controls="guide">反应手册 <span aria-hidden="true">↗</span></button>
+    </div>
     <nav class="reactions" id="reaction-nav" aria-label="选择反应"></nav>
 
-    <section class="studio" aria-label="漂白反应 3D 动画">
-      <div class="stage-view" id="stage-view">
-        <div class="stage-grid" aria-hidden="true"></div>
-        <div class="stage-optics" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-        <div id="scene" class="scene" aria-label="分子视图，可拖动旋转、缩放或点选原子"></div>
-
-        <div class="stage-switches" aria-label="场景图层">
-          <button class="toggle camera-toggle" id="camera-toggle" type="button" aria-label="镜头跟拍" aria-pressed="true"><i aria-hidden="true"></i>跟拍</button>
-          <button class="toggle" id="electron-toggle" type="button" aria-label="键与电子标记" title="键与电子标记" aria-pressed="true">键 <span aria-hidden="true">·</span> e⁻</button>
-          <button class="toggle" id="labels-toggle" type="button" aria-label="分子标签" title="分子标签" aria-pressed="true">标签</button>
-        </div>
-
-        <div class="macro-panel" id="macro-panel" hidden>
-          <div class="macro-viewport" id="macro-scene" aria-hidden="true"></div>
-          <span class="macro-state" id="macro-state"></span>
-          <button class="macro-focus" id="macro-focus" type="button" aria-pressed="false" aria-label="放大烧杯" title="放大烧杯"><span aria-hidden="true">⤢</span></button>
-        </div>
-        <button class="return-molecule" id="return-molecule" type="button" hidden>↖ 分子</button>
-
-        <div class="stage-tools" aria-label="分子视角">
-          <button type="button" id="zoom-in" title="放大" aria-label="放大">+</button>
-          <button type="button" id="zoom-out" title="缩小" aria-label="缩小">−</button>
-          <button type="button" id="reset-view" title="重置视角" aria-label="重置视角">↺</button>
-        </div>
-
-        <div class="stage-dock">
-          <div class="atom-tracks" id="atom-tracks" hidden>
-            <span class="track-title">追踪</span>
-            <div class="track-list" id="track-list" aria-label="追踪原子"></div>
-            <button class="clear-atom" type="button" id="clear-atom" aria-label="取消原子选择" hidden>×</button>
+    <section class="studio" aria-label="漂白反应演示">
+      <div class="viewer">
+        <div class="viewer-heading">
+          <h2>分子与烧杯</h2>
+          <div class="stage-tools" role="group" aria-label="分子视角">
+            <button type="button" id="zoom-out" title="缩小" aria-label="缩小">−</button>
+            <button type="button" id="zoom-in" title="放大" aria-label="放大">+</button>
+            <button type="button" id="reset-view" title="重置视角" aria-label="重置视角">↺</button>
           </div>
-          <span class="track-path equation" id="track-path" hidden></span>
-          <div class="bond-key" id="bond-key" aria-label="本步的原子成键变化" hidden></div>
-          <div id="atom-label" class="sr-only" role="status"></div>
         </div>
-        <div id="scene-fallback" class="scene-fallback" hidden>
-          <p>当前浏览器无法显示分子 3D。</p>
-          <button class="info-button" id="fallback-info" type="button">查看反应说明</button>
+        <div class="stage-view" id="stage-view">
+          <div class="stage-grid" aria-hidden="true"></div>
+          <div class="stage-optics" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <div id="scene" class="scene" aria-label="分子视图，可拖动旋转、缩放或点选原子"></div>
+          <div class="macro-panel" id="macro-panel" hidden>
+            <div class="macro-viewport" id="macro-scene" aria-hidden="true"></div>
+            <span class="macro-state" id="macro-state"></span>
+            <button class="macro-focus" id="macro-focus" type="button" aria-pressed="false" aria-label="放大烧杯" title="放大烧杯"><span aria-hidden="true">⤢</span></button>
+          </div>
+          <button class="return-molecule" id="return-molecule" type="button" hidden>↖ 分子</button>
+          <div id="scene-fallback" class="scene-fallback" hidden>
+            <p>当前浏览器无法显示分子 3D。</p>
+            <button class="info-button" id="fallback-info" type="button">查看反应说明</button>
+          </div>
+        </div>
+        <div class="viewer-footer">
+          <span class="gesture-hint">拖动旋转 · 点选原子</span>
+          <div class="stage-switches" role="group" aria-label="场景图层">
+            <button class="toggle camera-toggle" id="camera-toggle" type="button" aria-label="镜头跟拍" aria-pressed="true"><i aria-hidden="true"></i>跟拍</button>
+            <button class="toggle" id="electron-toggle" type="button" aria-label="键与电子标记" title="键与电子标记" aria-pressed="true">键与电子</button>
+            <button class="toggle" id="labels-toggle" type="button" aria-label="分子标签" title="分子标签" aria-pressed="true">标签</button>
+          </div>
         </div>
       </div>
 
-      <div class="timeline">
+      <section class="timeline" aria-labelledby="lesson-title">
+        <div class="lesson-meta"><span id="lesson-kind"></span><span id="lesson-count"></span></div>
+        <h2 id="lesson-title"></h2>
         <p class="caption" id="caption" aria-live="off"></p>
         <div class="transport">
           <button type="button" class="play" id="play" aria-label="播放中文讲解"><span aria-hidden="true"></span><b>播放</b></button>
-          <div class="scrubber">
-            <label class="range" for="progress">
-              <span class="sr-only">反应进度</span>
-              <input id="progress" type="range" min="0" max="4" value="0" step="0.01">
-            </label>
-            <div class="chapters" id="chapters" aria-label="反应步骤"></div>
-          </div>
+          <button class="voice-toggle" id="voice-toggle" type="button" aria-pressed="true">语音开</button>
           <button type="button" class="replay" id="restart" title="回到起点" aria-label="回到起点">↺</button>
         </div>
+        <label class="range" for="progress">
+          <span class="sr-only">反应进度</span>
+          <input id="progress" type="range" min="0" max="4" value="0" step="0.01">
+        </label>
+        <nav class="chapters" id="chapters" aria-label="反应步骤"></nav>
         <p class="stage-equation equation" id="step-equation" hidden></p>
+      </section>
+
+      <div class="stage-dock">
+        <div class="atom-tracks" id="atom-tracks" hidden>
+          <span class="track-title">追踪原子</span>
+          <div class="track-list" id="track-list" role="group" aria-label="追踪原子"></div>
+          <button class="clear-atom" type="button" id="clear-atom" aria-label="取消原子选择" hidden>×</button>
+        </div>
+        <span class="track-path equation" id="track-path" hidden></span>
+        <div class="bond-key" id="bond-key" aria-label="本步的原子成键变化" hidden></div>
+        <div id="atom-label" class="sr-only" role="status"></div>
       </div>
     </section>
     <noscript><p>请启用 JavaScript 以查看 3D 动画。</p></noscript>

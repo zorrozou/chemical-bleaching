@@ -1,4 +1,4 @@
-import { CLIPS } from './lab-clips.js';
+import { CLIPS } from './lab-clips.js?v=mandarin-2';
 
 // Times are in chapters: 2.5 is the middle of the third chapter.
 function lineTwo(reaction, chapter) {
