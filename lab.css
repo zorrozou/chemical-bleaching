@@ -231,3 +231,25 @@ h1, h2, h3, p { margin: 0; }
   .toggle { padding-inline: 5px; }
   .gesture-hint { font-size: 10px; }
 }
+.reading-panel {
+  margin-top: 14px;
+  border-top: 1px solid currentColor;
+  padding-top: 10px;
+}
+.reading-panel summary { cursor: pointer; font-weight: 650; min-height: 32px; }
+.reading-panel summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.reading-panel ol { margin: 4px 0 8px; padding-left: 1.65em; }
+.reading-panel li + li { margin-top: 10px; }
+.reading-panel h3 { font-size: 0.95rem; margin: 0; }
+.reading-panel p { font-size: 0.9rem; line-height: 1.65; margin: 2px 0 0; }
+.comparison { margin-top: 24px; }
+.comparison table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.comparison th, .comparison td {
+  text-align: left;
+  vertical-align: top;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--journal-line);
+}
+.comparison th:first-child { min-width: 5em; }
+.related-experiments { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 16px; }
+.related-experiments a { color: inherit; text-underline-offset: 3px; }

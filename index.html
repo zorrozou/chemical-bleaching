@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="在 3D 场景中观察漂白反应的分子、原子、电子与溶液。">
+  <meta name="description" content="在 3D 场景中比较次氯酸钠、双氧水、二氧化硫和过氧化钠的反应，查看分章讲解稿和褪色、复色的示意。">
   <title>化学漂白 · 视差手记 Parallax</title>
-  <link rel="stylesheet" href="./lab.css?v=field-2">
+  <link rel="stylesheet" href="./lab.css?v=read-1">
   <link rel="stylesheet" href="./lab-scene.css?v=field-2">
   <link rel="icon" type="image/png" href="./journal/mark.png">
   <meta name="theme-color" content="#141614">
@@ -16,12 +16,12 @@
   <script type="importmap">
     {"imports":{"three":"./assets/three.module.js"}}
   </script>
-  <script type="module" src="./js/lab-app.js?v=field-2"></script>
+  <script type="module" src="./js/lab-app.js?v=read-1"></script>
 </head>
 <body>
   <header class="px-mast">
     <a class="px-brand" href="https://zorrozou.online/" aria-label="视差手记 · Parallax 首页"><em lang="en">Parallax</em><small>视差手记</small></a>
-    <a class="px-index" href="https://zorrozou.online/#experiments">返回实验室 ↗</a>
+    <a class="px-index" href="https://zorrozou.online/demos/">实验目录 ↗</a>
   </header>
 
   <main class="page">
@@ -80,6 +80,10 @@
           <input id="progress" type="range" min="0" max="4" value="0" step="0.01">
         </label>
         <nav class="chapters" id="chapters" aria-label="反应步骤"></nav>
+        <details class="reading-panel" id="transcript">
+          <summary>完整讲解稿</summary>
+          <ol id="transcript-chapters"></ol>
+        </details>
         <p class="stage-equation equation" id="step-equation" hidden></p>
       </section>
 
@@ -94,6 +98,22 @@
         <div id="atom-label" class="sr-only" role="status"></div>
       </div>
     </section>
+    <details class="reading-panel comparison">
+      <summary>四种反应怎么比较</summary>
+      <table>
+        <thead><tr><th scope="col">试剂</th><th scope="col">模型展示的变化</th><th scope="col">烧杯现象</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">次氯酸钠<br>NaClO</th><td>色素遭氧化，发色结构断开，氯转为氯离子。</td><td>蓝色变淡</td></tr>
+          <tr><th scope="row">双氧水<br>H₂O₂</th><td>靛蓝氧化为靛红，过氧键断开，双氧水中的氧进入靛红和水。</td><td>原来的蓝色消退</td></tr>
+          <tr><th scope="row">二氧化硫<br>SO₂</th><td>亚硫酸氢根与品红加合，改变发色结构。这一幕没有氧化数变化。</td><td>褪色，逆转后复色</td></tr>
+          <tr><th scope="row">过氧化钠<br>Na₂O₂</th><td>过氧根从水接受质子生成双氧水，随后示意双氧水歧化为水与氧气。</td><td>透明液体出现气泡</td></tr>
+        </tbody>
+      </table>
+    </details>
+    <nav class="related-experiments" aria-label="其他实验">
+      <a href="https://zorrozou.online/solar-system/">太阳系观测台</a>
+      <a href="https://zorrozou.online/earth-sun-seasons/">地球与四季</a>
+    </nav>
     <noscript><p>请启用 JavaScript 以查看 3D 动画。</p></noscript>
   </main>
 

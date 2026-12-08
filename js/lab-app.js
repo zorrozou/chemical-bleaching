@@ -232,6 +232,12 @@ function loadReaction(item, requestedStep = 0) {
     return button;
   });
   chapters.replaceChildren(...chapterButtons);
+  const transcript = LESSONS[item.id].map(lesson => {
+    const chapter = element('li');
+    chapter.append(element('h3', '', lesson.title), element('p', '', lesson.lines.join('')));
+    return chapter;
+  });
+  byId('transcript-chapters').replaceChildren(...transcript);
 
   if (renderer) {
     try {
