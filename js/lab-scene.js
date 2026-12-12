@@ -1,818 +1,506 @@
-import * as THREE from 'three';
+import * as T from 'three';
 import { OrbitControls } from '../assets/OrbitControls.js';
-import { cameraPose, cameraShots } from './lab-camera.js';
+import { Density } from './electrons.js';
+import { Envelope } from './envelope.js';
+import { ELEMENTS, finish, rgb, solution, Sparks } from './optics.js';
+import { bondState, changes, smooth, timeline } from './choreography.js';
 
-export const ELEMENTS = {
-  H: { name: '氢', color: '#e8e8f7', radius: 0.15 },
-  C: { name: '碳', color: '#827899', radius: 0.23 },
-  N: { name: '氮', color: '#7897ff', radius: 0.25 },
-  O: { name: '氧', color: '#fc6576', radius: 0.27 },
-  Na: { name: '钠', color: '#a38bf4', radius: 0.35 },
-  S: { name: '硫', color: '#ffd063', radius: 0.32 },
-  Cl: { name: '氯', color: '#78d5a0', radius: 0.33 },
+const V = T.Vector3;
+const Y = new V(0, 1, 0),
+  Z = new V(0, 0, 1);
+const mint = [0.23, 1, 0.79],
+  gold = [1, 0.68, 0.24],
+  violet = [0.68, 0.33, 1],
+  ice = [0.13, 0.53, 1],
+  pink = [1, 0.12, 0.5];
+const WHITE = rgb('#e7f4ff'),
+  ROD = rgb('#bbd7ef');
+const colors = Object.fromEntries(Object.entries(ELEMENTS).map(([el, e]) => [el, rgb(e.color)]));
+const direction = new V(),
+  middle = new V(),
+  q = new T.Quaternion(),
+  matrix = new T.Matrix4(),
+  scale = new V();
+const tip = new V(),
+  temp = new V(),
+  offset = new V();
+const coord = (p) => new V().fromArray(p);
+const keySites = {
+  naclo: ['l-c3', 'r-c3'],
+  h2o2: ['l-c3', 'r-c3'],
+  so2: ['f-center'],
+  na2o2: ['a-o1', 'a-o2', 'b-o1', 'b-o2'],
 };
-
-const FLOW_STYLES = {
-  electron: { color: '#c095ff', dots: 2 },
-  pair: { color: '#ffbd7a', dots: 2 },
-  proton: { color: '#8de5e0', dots: 1 },
-};
-
-const FLOW_ORIGIN = '#ffb487';
-const FLOW_DESTINATION = '#c6aaff';
-const TRACK_COLOR = '#f0dbff';
-const CUE_COLOR = '#8af4dc';
-const BOND_BREAK = new THREE.Color('#ff8c85');
-const BOND_FORM = new THREE.Color('#6ef2c7');
-const clamp = value => THREE.MathUtils.clamp(value, 0, 1);
-
-const UP = new THREE.Vector3(0, 1, 0);
-const FACE = new THREE.Vector3(0, 0, 1);
-const CAMERA_DIRECTION = new THREE.Vector3(0.10, 0.13, 1).normalize();
-const ARC_SEGMENTS = 30;
-const smooth = value => value * value * (3 - 2 * value);
-const bondPair = ([a, b]) => [a, b].sort().join('|');
-const bondId = ([a, b, order = 1]) => bondPair([a, b]) + '|' + order;
-
-function flowPoint(endpoint, atomPosition) {
-  if (Array.isArray(endpoint)) return new THREE.Vector3(...endpoint);
-  if (typeof endpoint === 'string') return atomPosition(endpoint).clone();
-  const centroid = new THREE.Vector3();
-  for (const id of endpoint.atoms) centroid.add(atomPosition(id));
-  return centroid.divideScalar(endpoint.atoms.length);
+function ends(endpoint, pos) {
+  if (typeof endpoint === 'string') return pos[endpoint];
+  if (Array.isArray(endpoint)) return coord(endpoint);
+  return endpoint.atoms.reduce((p, id) => p.add(pos[id]), new V()).divideScalar(endpoint.atoms.length);
 }
-
-function createLabel(parent, text, className) {
-  const element = document.createElement('span');
-  element.className = className;
-  element.textContent = text;
-  element.hidden = true;
-  parent.append(element);
-  return element;
+function batch(geometry, shader, n) {
+  const b = new T.InstancedMesh(geometry, shader, n);
+  b.frustumCulled = false;
+  b.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  b.setColorAt(0, WHITE);
+  b.instanceColor.setUsage(T.DynamicDrawUsage);
+  return b;
 }
-
-function overlapArea(a, b) {
-  const width = Math.min(a.right, b.right) - Math.max(a.left, b.left);
-  const height = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-  return Math.max(0, width) * Math.max(0, height);
+function commit(b) {
+  b.instanceMatrix.needsUpdate = b.instanceColor.needsUpdate = true;
+  b.boundingSphere = null;
 }
-
-function setOpacity(mesh, opacity) {
-  mesh.visible = opacity > 0.02;
-  mesh.material.opacity = opacity;
-  mesh.material.depthWrite = opacity >= 0.99;
-}
-
-function makeArc(from, to) {
-  const axis = new THREE.Vector3().subVectors(to, from);
-  const distance = axis.length();
-  const direction = axis.normalize();
-  from.addScaledVector(direction, Math.min(distance * 0.14, 0.52));
-  to.addScaledVector(direction, -Math.min(distance * 0.12, 0.46));
-  const control = from.clone().lerp(to, 0.5);
-  control.y += THREE.MathUtils.clamp(distance * 0.66, 0.85, 3);
-  control.z = Math.max(from.z, to.z) + 0.85;
-  return new THREE.QuadraticBezierCurve3(from, control, to);
+function arc(a, b, side, camRight, eye) {
+  const diff = b.clone().sub(a),
+    len = diff.length();
+  const lift = eye.clone().cross(diff).normalize();
+  if (lift.dot(camRight) * side < 0) lift.negate();
+  const c = a
+    .clone()
+    .lerp(b, 0.5)
+    .addScaledVector(lift, Math.min(1.78, len * 0.65))
+    .addScaledVector(eye, Math.min(1.5, len * 0.65 + 0.4));
+  return new T.QuadraticBezierCurve3(a, c, b);
 }
 
 export class LabScene {
-  constructor(mount, { onAtomSelect, onCameraControl } = {}) {
+  constructor(mount, frame, onPick, onManual) {
+    const renderer = (this.renderer = new T.WebGLRenderer({
+      antialias: true,
+      alpha: false,
+      powerPreference: 'high-performance',
+    }));
+    const canvas = renderer.domElement;
+    mount.append(canvas);
     this.mount = mount;
-    this.onAtomSelect = onAtomSelect;
-    this.onCameraControl = onCameraControl;
-    this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-    this.renderer.setClearColor(0x000000, 0);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.2;
-    const canvas = this.renderer.domElement;
-    canvas.className = 'lab-scene-canvas';
-    canvas.setAttribute('aria-hidden', 'true');
-    this.overlay = document.createElement('div');
-    this.overlay.className = 'lab-scene-labels';
-    this.overlay.setAttribute('aria-hidden', 'true');
-    mount.append(canvas, this.overlay);
-
-    this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(34, 1, 0.1, 150);
-    this.controls = new OrbitControls(this.camera, canvas);
+    this.frame = frame;
+    this.scene = new T.Scene();
+    this.cam = new T.PerspectiveCamera(34, 1, 0.05, 140);
+    this.cam.position.set(0, 0, 12);
+    this.liquid = solution(this.scene);
+    this.controls = new OrbitControls(this.cam, canvas);
     this.controls.enablePan = false;
     this.controls.rotateSpeed = 0.72;
-    this.controls.zoomSpeed = 0.8;
-    this.controls.addEventListener('start', () => { this.orbiting = true; });
-    this.controls.addEventListener('end', () => { this.orbiting = false; });
-    this.controls.addEventListener('change', () => {
-      if (this.orbiting && !this.movingCamera) this.takeCameraControl();
-      this.requestDraw();
+    this.controls.maxDistance = 68;
+    this.controls.minDistance = 2.4;
+    this.controls.addEventListener('start', onManual);
+    this.controls.addEventListener('change', () => (this.dirty = true));
+    const ray = new T.Raycaster();
+    let start;
+    canvas.addEventListener('pointerdown', (e) => {
+      start = e.isPrimary ? [e.clientX, e.clientY] : null;
     });
-    this.scene.add(new THREE.HemisphereLight(0xf6f3e9, 0x304b42, 1.25));
-    const key = new THREE.DirectionalLight(0xffefe6, 2.8);
-    key.position.set(-3, 5, 6);
-    const rim = new THREE.DirectionalLight(0xc6ded6, 2.1);
-    rim.position.set(4, 2, -5);
-    const fill = new THREE.DirectionalLight(0xd4e8eb, 0.7);
-    fill.position.set(4, -3, 3);
-    this.scene.add(key, rim, fill);
-
-    this.atoms = new Map();
-    this.bonds = new Map();
-    this.stepLayers = [];
-    this.highlightedFlows = [];
-    this.cueRings = [];
-    this.movieTime = null;
-    this.movieEntry = null;
-    this.root = new THREE.Group();
-    this.scene.add(this.root);
-    this.sphere = new THREE.SphereGeometry(1, 36, 24);
-    this.cylinder = new THREE.CylinderGeometry(1, 1, 1, 18);
-    this.tip = new THREE.ConeGeometry(0.145, 0.33, 16);
-    this.ring = new THREE.TorusGeometry(1, 0.095, 8, 40);
-    this.diamond = new THREE.RingGeometry(0.68, 1, 4);
-    this.fitBox = new THREE.Box3(new THREE.Vector3(-5, -2, -1), new THREE.Vector3(5, 2, 1));
-    this.focusBox = this.fitBox.clone();
-    this.target = new THREE.Vector3();
-    this.raycaster = new THREE.Raycaster();
-    this.pointer = new THREE.Vector2();
-    this.projected = new THREE.Vector3();
-    this.trackPointer(canvas);
-    this.resizeObserver = new ResizeObserver(() => this.resize());
-    this.resizeObserver.observe(mount);
+    canvas.addEventListener('pointerup', (e) => {
+      if (!start || Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 5) return;
+      const box = canvas.getBoundingClientRect();
+      ray.setFromCamera(
+        {
+          x: ((e.clientX - box.left) * 2) / box.width - 1,
+          y: 1 - ((e.clientY - box.top) * 2) / box.height,
+        },
+        this.cam,
+      );
+      const hit = ray.intersectObject(this.atoms, false)[0];
+      onPick(hit ? this.ids[hit.instanceId] : null);
+    });
+    const ball = new T.SphereGeometry(1, 44, 28);
+    this.nb = Array.from({ length: 4 }, (_, i) => {
+      const attribute = new T.InstancedBufferAttribute(new Float32Array(3 * 64), 3);
+      ball.setAttribute('nb' + i, attribute);
+      return attribute;
+    });
+    this.atoms = batch(ball, finish(), 64);
+    this.rods = batch(new T.CylinderGeometry(1, 1, 1, 18, 1, true), finish(true), 280);
+    this.surface = new Envelope();
+    this.cloud = new Density();
+    this.scene.add(this.cloud);
+    this.stars = new Sparks();
+    this.tips = batch(new T.ConeGeometry(1, 1, 20), new T.MeshBasicMaterial(), 6);
+    this.scene.add(this.atoms, this.rods, this.surface.group, this.stars, this.tips);
+    this.eye = new V();
+    this.right = new V();
+    this.observer = new ResizeObserver(() => this.resize());
+    this.observer.observe(mount);
+    this.observer.observe(frame);
     this.resize();
   }
-
-  trackPointer(canvas) {
-    let pressed;
-    canvas.addEventListener('pointerdown', event => {
-      pressed = event.button === 0 && event.isPrimary
-        ? { id: event.pointerId, x: event.clientX, y: event.clientY }
-        : null;
-    });
-    canvas.addEventListener('pointercancel', () => { pressed = null; });
-    canvas.addEventListener('pointerup', event => {
-      if (!pressed || pressed.id !== event.pointerId) return;
-      const { x, y } = pressed;
-      pressed = null;
-      if (Math.hypot(x - event.clientX, y - event.clientY) > 6) return;
-      const bounds = canvas.getBoundingClientRect();
-      this.pointer.set(
-        2 * (event.clientX - bounds.left) / bounds.width - 1,
-        1 - 2 * (event.clientY - bounds.top) / bounds.height,
-      );
-      this.camera.updateMatrixWorld();
-      this.root.updateMatrixWorld(true);
-      this.raycaster.setFromCamera(this.pointer, this.camera);
-      const visibleAtoms = [...this.atoms.values()].filter(atom => atom.visible);
-      const [hit] = this.raycaster.intersectObjects(visibleAtoms, false);
-      this.onAtomSelect?.(hit?.object.userData.atomId ?? null);
-    });
+  resize() {
+    const a = this.mount.getBoundingClientRect(),
+      b = this.frame.getBoundingClientRect();
+    if (!a.width || !a.height) return;
+    const { width: w, height: h } = a;
+    this.ratio = Math.min(devicePixelRatio, 2, Math.sqrt(2500000 / (w * h)));
+    this.renderer.setPixelRatio(this.ratio);
+    this.renderer.setSize(w, h, false);
+    this.cam.setViewOffset(
+      w,
+      h,
+      w / 2 - b.left + a.left - b.width / 2,
+      h / 2 - b.top + a.top - b.height / 2,
+      w,
+      h,
+    );
+    this.focal = (0.5 * h) / Math.tan((this.cam.fov * Math.PI) / 360);
+    this.width = w;
+    this.height = h;
+    this.fw = b.width;
+    this.fh = b.height;
+    this.dirty = true;
   }
-
-  load(reaction) {
-    this.root.traverse(object => {
-      object.material?.dispose();
-      if (object.isLine) object.geometry.dispose();
+  load(r) {
+    this.reaction = r;
+    this.steps = timeline(r);
+    this.sites = keySites[r.id];
+    this.ids = Object.keys(r.atoms);
+    this.atoms.count = this.ids.length;
+    this.pos = Object.fromEntries(this.ids.map((id) => [id, new V()]));
+    this.radii = Object.fromEntries(this.ids.map((id) => [id, ELEMENTS[r.atoms[id]].radius]));
+    this.network = this.steps[0].pairs.filter(({ a, b }) => {
+      if (r.id === 'na2o2') return /^[ab]-o/.test(a) && /^[ab]-o/.test(b);
+      if (r.id === 'so2') return a.startsWith('f-') && b.startsWith('f-');
+      return [a, b].every((id) => /^[lr]-(c|n$)/.test(id));
     });
-    this.root.clear();
-    this.overlay.replaceChildren();
-    this.atoms.clear();
-    this.bonds.clear();
-    this.cueRings = [];
-    this.reaction = reaction;
-    this.shots = cameraShots(reaction);
-    this.movieTime = null;
-    this.movieEntry = null;
-    this.fitBox.makeEmpty();
-    this.stepBoxes = reaction.steps.map((step, index) => {
-      const box = new THREE.Box3();
-      const { positions, labels } = step.scene;
-      for (const position of [...Object.values(positions), ...labels.map(label => label.at)]) {
-        box.expandByPoint(new THREE.Vector3(...position));
-      }
-      const previous = reaction.steps[Math.max(0, index - 1)].scene.positions;
-      for (const { from, to } of step.flows ?? []) {
-        for (const frame of [previous, positions]) {
-          const point = id => new THREE.Vector3(...(frame[id] ?? positions[id] ?? previous[id]));
-          const arc = makeArc(flowPoint(from, point), flowPoint(to, point));
-          const crest = arc.getPoint(0.5);
-          crest.y += 0.55;
-          box.expandByPoint(crest);
+    this.surface.load(r, ELEMENTS);
+    this.dirty = true;
+  }
+  zoom(factor) {
+    const delta = this.cam.position.clone().sub(this.controls.target);
+    delta.setLength(T.MathUtils.clamp(delta.length() * factor, 2.4, 68));
+    this.cam.position.copy(this.controls.target).add(delta);
+    this.controls.update();
+  }
+  // Fit the current structure inside the unobscured part of the stage, allowing
+  // for depth, perspective, sphere radius, phone portrait and cinematic crops.
+  compose(s, time, mode, selected) {
+    const narrow = this.fw < this.fh * 1.2;
+    const { close, detail, soda, sulfur } = s;
+    const phase = time * 0.18;
+    const yaw =
+      -0.34 +
+      0.14 * Math.sin(phase) +
+      0.54 * close +
+      0.45 * detail -
+      (this.focus && sulfur ? 0.68 * detail : 0);
+    const active = s.i + s.f;
+    const exchange = smooth(active, 1.44, 2.22) - smooth(active, 3.06, 3.7);
+    const pitch =
+      0.52 +
+      0.12 * Math.cos(0.81 * phase) +
+      0.26 * close -
+      0.21 * detail +
+      (this.focus ? (sulfur ? -0.55 : 0.85 - 0.93 * exchange) : 0);
+    const eye = new V(yaw, pitch, 1).normalize();
+    const right = Y.clone().cross(eye).normalize(),
+      up = eye.clone().cross(right);
+    const center = new V(),
+      box = new T.Box3(),
+      local = new V();
+    for (const id of this.ids) {
+      const p = this.pos[id];
+      const size = this.radii[id] + (mode === 'surface' ? 0.2 : 0.02);
+      local.set(p.dot(right), p.dot(up), p.dot(eye));
+      box.expandByPoint(local.addScalar(size));
+      box.expandByPoint(local.addScalar(-2 * size));
+    }
+    const mid = box.getCenter(new V());
+    center.addScaledVector(right, mid.x).addScaledVector(up, mid.y).addScaledVector(eye, mid.z);
+    let dist = 0;
+    for (const id of this.ids) {
+      local.subVectors(this.pos[id], center);
+      const size = this.radii[id] + (mode === 'surface' ? 0.23 : 0.065);
+      dist = Math.max(
+        dist,
+        local.dot(eye) +
+          2 *
+            this.focal *
+            Math.max(
+              (Math.abs(local.dot(right)) + size) / this.fw,
+              (Math.abs(local.dot(up)) + size) / this.fh,
+            ),
+      );
+    }
+    let push = soda
+      ? 0.16 * detail + 0.04 * close
+      : sulfur
+        ? 0.3 * detail + 0.12 * close
+        : 0.28 * detail + 0.31 * close;
+    if (narrow) push *= 0.9;
+    if (selected) {
+      center.lerp(this.pos[selected], 0.3);
+      push = 0.19;
+    } else if (sulfur) {
+      center.lerp(this.pos['f-center'], 0.7 * detail);
+    } else if (soda) {
+      center.lerp(this.pos['a-o1'], 0.08 * close);
+    }
+    if (!this.focus && mode === 'film' && sulfur) push += 0.07 * detail;
+    if (this.focus) {
+      const origin = sulfur ? this.pos['f-center'] : soda ? this.pos['a-o1'] : this.pos['l-c3'];
+      const partner = sulfur ? this.pos['s-center'] : soda ? this.pos['a-o2'] : this.pos['r-c3'];
+      const site = origin.clone().lerp(partner, 0.5);
+      if (!sulfur && !soda) site.lerp(this.pos['l-addedO'], exchange * 0.48);
+      if (soda && detail > 0.01) site.lerp(this.pos['b-o1'], detail * 0.57);
+      if (selected) site.copy(this.pos[selected]);
+      center.copy(site);
+      const span = soda
+        ? 2.9 + detail * 3.5
+        : sulfur
+          ? Math.max(3.1, origin.distanceTo(partner) + 1.6)
+          : 2.7 + exchange * 1.2 + 1.09 * smooth(active, 3.2, 3.86);
+      dist =
+        this.focal *
+        Math.max(span / this.fw, (soda ? 2.6 : sulfur ? 2.36 : 1.95 + 2.06 * exchange) / this.fh);
+      push = 0;
+    }
+    this.controls.target.copy(center);
+    this.cam.position.copy(center).addScaledVector(eye, dist * (1 - push));
+    this.controls.update();
+  }
+  project(p) {
+    const q = p.clone().project(this.cam);
+    return { x: ((1 + q.x) * this.width) / 2, y: ((1 - q.y) * this.height) / 2 };
+  }
+  draw(p, time, mode, follow, selected) {
+    const s = changes(this.reaction, p);
+    const { i, mix, sulfur, soda, dye } = s;
+    const { prev, next, pairs, flows } = this.steps[i];
+    const attention = this.focus && !sulfur && !soda ? smooth(p, 1.39, 2.03) - smooth(p, 3.05, 3.57) : 0;
+    const involved = (id) => /^l-(c3|addedO|chlorine|waterO|movingH|waterH)$/.test(id);
+    const { pos, atoms, rods, tips, stars, cam } = this;
+    const surface = mode === 'surface',
+      cinematic = mode === 'film';
+    this.dirty = false;
+    const shade = sulfur ? pink : soda ? mint : ice;
+    const neighbours = {};
+    for (const id of this.ids) {
+      pos[id].fromArray(prev[id]).lerp(temp.fromArray(next[id]), mix);
+      neighbours[id] = [];
+    }
+    if (follow) this.compose(s, time, mode, selected);
+    cam.updateMatrixWorld();
+    this.eye.setFromMatrixColumn(cam.matrixWorld, 2);
+    this.right.setFromMatrixColumn(cam.matrixWorld, 0);
+    this.liquid(time, this.width / this.height, this.ratio, sulfur ? 1 : soda ? 2 : 0, soda ? 0.86 : dye);
+    this.surface.group.visible = surface;
+    if (surface) this.surface.update((id) => pos[id]);
+    atoms.visible = rods.visible = !surface;
+    rods.count = tips.count = 0;
+    const hot = (cinematic && i === 3) || (cinematic && sulfur && i === 2);
+    if (!surface)
+      for (const pair of pairs) {
+        const { a, b } = pair;
+        const state = bondState(pair, mix);
+        const { reach, hot: heat } = state;
+        const orbital =
+          cinematic &&
+          this.focus &&
+          ((this.sites.includes(a) && this.sites.includes(b)) ||
+            [a, b].some((x) => x.endsWith('addedO')));
+        const order = orbital ? 1 : state.order;
+        if (reach < 0.003) continue;
+        if (reach > 0.5) {
+          neighbours[a].push(b);
+          neighbours[b].push(a);
+        }
+        const A = pos[a],
+          B = pos[b],
+          d = A.distanceTo(B);
+        const thick = (order > 1 ? 0.036 : 0.05) * (cinematic ? 0.73 : 1);
+        direction.subVectors(B, A).normalize();
+        q.setFromUnitVectors(Y, direction);
+        offset
+          .crossVectors(direction, this.eye)
+          .normalize()
+          .multiplyScalar(0.079 * (order - 1));
+        const featured = this.sites.includes(a) && this.sites.includes(b);
+        const color = ROD.clone();
+        if (featured && cinematic) color.setRGB(1.55, 0.82, 0.16);
+        if (attention && !(involved(a) && involved(b))) color.multiplyScalar(1 - attention * 0.65);
+        if (heat && cinematic)
+          color.lerp(rgb(heat < 0 ? '#ff803d' : '#52ffcd').multiplyScalar(3), Math.abs(heat));
+        for (let side = 0; side < (order > 1 ? 2 : 1); side++) {
+          for (let half = 0; half < 2; half++) {
+            middle
+              .copy(half ? B : A)
+              .lerp(half ? A : B, 0.25 * reach)
+              .addScaledVector(offset, side ? 1 : -1);
+            const width = thick * Math.sqrt(reach);
+            scale.set(width, d * 0.505 * reach, width);
+            rods.setMatrixAt(rods.count, matrix.compose(middle, q, scale));
+            rods.setColorAt(rods.count++, color);
+          }
+        }
+        if (cinematic && heat) {
+          const light = heat < 0 ? gold : mint;
+          for (let k = 0; k < 2; k++) {
+            tip.copy(k ? A : B).lerp(k ? B : A, 0.5 * reach);
+            stars.dot(tip, 0.94, light, 0.65 * Math.abs(heat));
+            stars.dot(tip, 0.19, light, 1.2 * Math.abs(heat));
+          }
         }
       }
-      box.expandByScalar(0.7);
-      this.fitBox.union(box);
-      return box;
+    this.ids.forEach((id, j) => {
+      const r = this.radii[id],
+        symbol = this.reaction.atoms[id];
+      const selectedHere = selected === id;
+      const size =
+        r *
+        (selectedHere ? 1.07 : 1) *
+        (cinematic ? 0.865 : 1) *
+        (surface ? 1.48 : 1) *
+        (involved(id) ? 1 : 1 - attention * 0.27);
+      atoms.setMatrixAt(j, matrix.makeScale(size, size, size).setPosition(pos[id]));
+      const color = colors[symbol].clone();
+      if (selected && !selectedHere) color.multiplyScalar(0.68);
+      if (attention && !involved(id)) color.multiplyScalar(1 - attention * 0.66);
+      if (selectedHere) color.lerp(WHITE, 0.35).multiplyScalar(1.16);
+      atoms.setColorAt(j, color);
+      for (let k = 0; k < 4; k++) {
+        const nb = neighbours[id][k];
+        if (nb) temp.subVectors(pos[nb], pos[id]);
+        else temp.set(0, 0, 0);
+        this.nb[k].setXYZ(j, temp.x, temp.y, temp.z);
+      }
+      if (cinematic && ['Cl', 'O', 'S', 'N'].includes(symbol)) {
+        stars.dot(pos[id], r * 6.1, colors[symbol].toArray(), 0.17);
+      }
     });
-    this.focusBox.copy(this.stepBoxes[0]);
-    this.fitBox.getCenter(this.target);
-
-    for (const [id, symbol] of Object.entries(reaction.atoms)) {
-      const element = ELEMENTS[symbol];
-      const atom = new THREE.Mesh(this.sphere, new THREE.MeshPhysicalMaterial({
-        color: element.color, emissive: element.color, emissiveIntensity: 0.13,
-        roughness: 0.34, metalness: 0.06, clearcoat: 0.5, clearcoatRoughness: 0.24,
-        transparent: true,
-      }));
-      atom.scale.setScalar(element.radius);
-      atom.userData.atomId = id;
-      this.root.add(atom);
-      this.atoms.set(id, atom);
+    for (const nb of this.nb) nb.needsUpdate = true;
+    commit(atoms);
+    commit(rods);
+    atoms.material.uniforms.time.value = time;
+    this.cloud.visible = cinematic;
+    if (cinematic) {
+      this.cloud.update(pos, s, time, this.focal * this.ratio, this.steps[i], this.focus);
+      this.field(time, shade, dye, soda);
+      if (hot && mix > 0 && mix < 1 && !this.focus) this.flash(s);
+      if (s.charge > 0)
+        flows.forEach((flow, j) => {
+          if (
+            flow.kind === 'pair' ||
+            (this.focus && sulfur && i >= 2) ||
+            (this.focus && !soda && !sulfur && j > 0)
+          )
+            return; // the sulfur lone pair already morphs in 3D
+          if (this.focus && this.reaction.id === 'h2o2' && flow.kind === 'electron') {
+            flow.to.atoms.forEach((id, k) => this.flow({ ...flow, to: id, single: true }, k, s));
+          } else this.flow(flow, j, s);
+        });
     }
-    this.halo = new THREE.Mesh(this.sphere, new THREE.MeshBasicMaterial({
-      color: '#d8b7ff', side: THREE.BackSide, transparent: true, opacity: 0.78,
-    }));
-    this.halo.visible = false;
-    this.root.add(this.halo);
-    this.trackTrace = this.makeTrackTrace();
-    this.oxidationBadges = (reaction.visual?.badges ?? []).map(spec => this.makeAtomBadge(spec));
-    this.trackBadge = this.makeAtomBadge({ tone: 'track' });
-
-    for (const step of reaction.steps) {
-      for (const bond of step.scene.bonds) {
-        if (!this.bonds.has(bondId(bond))) this.bonds.set(bondId(bond), this.makeBond(bond));
+    if (selected) this.trace(selected, s);
+    commit(tips);
+    stars.flush(this.focal * this.ratio);
+    this.renderer.render(this.scene, cam);
+    return selected ? this.project(pos[selected]) : null;
+  }
+  // The light field follows the conjugated framework and fades as that
+  // connection is lost. It illustrates connectivity, not an orbital solution.
+  field(time, tint, amount, soda) {
+    if (amount < 0.001 || soda) return;
+    amount *= this.focus ? 0.38 : 0.84;
+    const { pos, stars } = this;
+    const wave = time * 1.43;
+    for (const { a, b } of this.network) {
+      const A = pos[a],
+        B = pos[b];
+      const strong = soda || (this.sites.includes(a) && this.sites.includes(b));
+      if (strong) continue;
+      for (let j = 0; j < 10; j++) {
+        const p = middle.copy(A).lerp(B, j * 0.1);
+        const amp = 0.64 + 0.31 * Math.sin(3 * p.x - wave + 1.35 * p.y);
+        stars.dot(p, strong ? 1.7 : 1.19, tint, (strong ? 0.096 : 0.036) * amount * amp);
+        for (let side = -1; side <= 1; side += 2) {
+          const shift = side * 0.285;
+          temp.copy(p);
+          temp.z += shift + 0.048 * Math.sin(4 * p.x + 2 * p.y - wave);
+          temp.y += shift * 0.37 * Math.cos(2 * p.x - wave * 0.6);
+          stars.dot(temp, strong ? 0.5 : 0.4, tint, amount * 0.075 * amp);
+        }
       }
     }
-    this.stepLayers = reaction.steps.map(step => this.makeStepLayer(step));
-    this.activeLayer = null;
-    this.labelLayer = null;
-    this.highlightedFlows = [];
-    this.frameOverview();
-    this.render(0, 1, { electron: true, labels: true });
-  }
-
-  makeTrackTrace() {
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
-    geometry.setAttribute('lineDistance', new THREE.BufferAttribute(new Float32Array(2), 1));
-    const trail = new THREE.Line(geometry, new THREE.LineDashedMaterial({
-      color: TRACK_COLOR, dashSize: 0.095, gapSize: 0.115, transparent: true, opacity: 0.72,
-      depthTest: false, depthWrite: false, toneMapped: false,
-    }));
-    const origin = new THREE.Mesh(this.ring, new THREE.MeshBasicMaterial({
-      color: TRACK_COLOR, transparent: true, opacity: 0.48, depthTest: false,
-      depthWrite: false, toneMapped: false,
-    }));
-    trail.frustumCulled = false;
-    trail.renderOrder = 4;
-    origin.renderOrder = 4;
-    const group = new THREE.Group();
-    group.add(trail, origin);
-    group.visible = false;
-    this.root.add(group);
-    return { group, origin, trail };
-  }
-
-  makeAtomBadge(spec) {
-    const element = createLabel(this.overlay, '', 'lab-scene-number lab-scene-number--' + spec.tone);
-    const leader = document.createElement('i');
-    leader.className = 'lab-scene-number-line lab-scene-number--' + spec.tone;
-    leader.hidden = true;
-    this.overlay.append(leader);
-    return { ...spec, element, leader, active: false };
-  }
-
-  updateAtomBadge(badge, active, text = '') {
-    badge.active = active;
-    if (!active) {
-      badge.element.hidden = true;
-      badge.leader.hidden = true;
-    } else if (badge.element.textContent !== text) {
-      badge.element.textContent = text;
-      badge.measure = null;
+    for (const id of this.sites) {
+      const p = pos[id];
+      stars.dot(p, 1.86, tint, 0.23 * amount);
+      stars.dot(p, 0.93, tint, 0.16 * amount);
     }
   }
-
-  updateAtomTracking(selectedAtom, previous) {
-    const atom = this.atoms.get(selectedAtom);
-    this.halo.visible = !!atom?.visible;
-    if (this.halo.visible) {
-      this.halo.position.copy(atom.position);
-      this.halo.scale.copy(atom.scale).multiplyScalar(1.12);
-    }
-    const from = previous.positions[selectedAtom];
-    const trace = this.trackTrace;
-    trace.group.visible = !!from && this.halo.visible;
-    if (!trace.group.visible) return;
-    trace.origin.position.fromArray(from);
-    trace.group.visible = trace.origin.position.distanceToSquared(atom.position) > 0.055;
-    if (!trace.group.visible) return;
-    trace.origin.scale.setScalar(atom.scale.x * 0.74);
-    const positions = trace.trail.geometry.getAttribute('position');
-    positions.setXYZ(0, ...from);
-    positions.setXYZ(1, atom.position.x, atom.position.y, atom.position.z);
-    positions.needsUpdate = true;
-    const distances = trace.trail.geometry.getAttribute('lineDistance');
-    distances.setX(1, trace.origin.position.distanceTo(atom.position));
-    distances.needsUpdate = true;
-  }
-
-  updateCueRings(ids, phase) {
-    const atoms = ids.map(id => this.atoms.get(id)).filter(atom => atom?.visible);
-    for (const [index, atom] of atoms.entries()) {
-      if (!this.cueRings[index]) {
-        const ring = new THREE.Mesh(this.ring, new THREE.MeshBasicMaterial({
-          color: CUE_COLOR, transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
-        }));
-        ring.renderOrder = 4;
-        this.cueRings[index] = ring;
-        this.root.add(ring);
+  flow({ kind, from, to, single }, j, s) {
+    const { stars, pos, tips } = this;
+    const a = ends(from, pos),
+      b = ends(to, pos);
+    if (a.distanceTo(b) < 0.22) return;
+    const curve = arc(a, b, single ? (j % 2 ? -1 : 1) : j % 2 ? 1 : -1, this.right, this.eye);
+    const tint = kind === 'electron' ? violet : kind === 'pair' ? gold : mint;
+    const intensity = s.charge;
+    const end = 0.875;
+    if (kind === 'electron') {
+      const across = this.eye.clone().cross(b.clone().sub(a)).normalize();
+      for (let k = 0; k < 365; k++) {
+        const u = 0.065 + 0.82 * (k / 365);
+        curve.getPoint(u, temp);
+        const radius = (0.05 + 0.074 * Math.sin(u * Math.PI)) * (0.48 + 0.48 * Math.sin(12.6 * u));
+        const theta = u * 16.4 - s.f * 17.4 + (k % 3) * 2.094;
+        temp
+          .addScaledVector(across, radius * Math.cos(theta))
+          .addScaledVector(this.eye, radius * Math.sin(theta));
+        stars.dot(temp, 0.038, tint, 0.29 * intensity);
+        temp
+          .addScaledVector(across, 0.112 * Math.sin(k * 2.78))
+          .addScaledVector(this.eye, 0.119 * Math.cos(k * 3.73));
+        stars.dot(temp, 0.033, tint, 0.33 * intensity);
       }
-      const ring = this.cueRings[index];
-      const pulse = Math.sin(Math.PI * phase);
-      ring.position.copy(atom.position);
-      ring.scale.setScalar(atom.scale.x * (1.43 + pulse * 0.09));
-      setOpacity(ring, 0.77 + pulse * 0.15);
     }
-    for (let index = atoms.length; index < this.cueRings.length; index += 1) this.cueRings[index].visible = false;
-  }
-
-  makeBond([a, b, order = 1]) {
-    const runs = Array.from({ length: order }, () => [a, b].map(id => {
-      const color = ELEMENTS[this.reaction.atoms[id]].color;
-      const material = new THREE.MeshStandardMaterial({
-        color: new THREE.Color(color).lerp(new THREE.Color('#bdc5be'), 0.58),
-        roughness: 0.44, metalness: 0.14, transparent: true,
-      });
-      const mesh = new THREE.Mesh(this.cylinder, material);
-      mesh.userData.color = material.color.clone();
-      this.root.add(mesh);
-      return mesh;
-    }));
-    return { a, b, runs, pair: bondPair([a, b]), order };
-  }
-
-  makeFlowMarkers(endpoint, color) {
-    const anchors = endpoint.atoms ?? [endpoint];
-    return anchors.map(anchor => {
-      const atom = this.atoms.get(anchor);
-      const mesh = new THREE.Mesh(atom ? this.ring : this.diamond, new THREE.MeshBasicMaterial({
-        color, depthTest: false, depthWrite: false, transparent: true, toneMapped: false,
-      }));
-      mesh.visible = false;
-      mesh.renderOrder = 3;
-      this.root.add(mesh);
-      return { anchor, atom, mesh, size: atom ? atom.scale.x * 1.36 : 0.19 };
-    });
-  }
-
-  makeStepLayer(step) {
-    const labels = step.scene.labels.map(({ text, at, tone = 'neutral' }) => ({
-      element: createLabel(this.overlay, text, 'lab-scene-tag lab-scene-tag--' + tone),
-      at: new THREE.Vector3(...at),
-    }));
-    const flows = (step.flows ?? []).map(flow => {
-      const kind = flow.kind ?? 'electron';
-      const style = FLOW_STYLES[kind];
-      const material = new THREE.MeshBasicMaterial({ color: style.color, toneMapped: false });
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array((ARC_SEGMENTS + 1) * 3), 3));
-      const line = new THREE.Line(geometry, new THREE.LineDashedMaterial({
-        color: style.color, dashSize: 0.2, gapSize: 0.08, transparent: true, opacity: 0.94,
-        depthTest: false, depthWrite: false, toneMapped: false,
-      }));
-      line.frustumCulled = false;
-      line.renderOrder = 2;
-      const tip = new THREE.Mesh(this.tip, material);
-      const beads = Array.from({ length: style.dots }, () => {
-        const bead = new THREE.Mesh(this.sphere, material);
-        bead.scale.setScalar(kind === 'proton' ? 0.12 : 0.085);
-        return bead;
-      });
-      const group = new THREE.Group();
-      group.add(line, tip, ...beads);
-      group.visible = false;
-      this.root.add(group);
-      const label = createLabel(this.overlay, flow.label, 'lab-scene-flow lab-scene-flow--' + kind);
-      const markers = [
-        ...this.makeFlowMarkers(flow.from, kind === 'proton' ? '#8de5e0' : FLOW_ORIGIN),
-        ...this.makeFlowMarkers(flow.to, kind === 'proton' ? '#c2fbee' : FLOW_DESTINATION),
-      ];
-      return { ...flow, kind, line, tip, beads, group, label, markers, at: new THREE.Vector3() };
-    });
-    const bondOrders = new Map(step.scene.bonds.map(bond => [bondPair(bond), bond[2] ?? 1]));
-    return { labels, flows, bondOrders, bondIds: new Set(step.scene.bonds.map(bondId)) };
-  }
-
-  updateBond(bond, opacity, color = null, tint = 0, separated = false) {
-    const { a, b, runs } = bond;
-    if (opacity <= 0.02) {
-      for (const halves of runs) for (const mesh of halves) mesh.visible = false;
-      return;
+    for (let k = 0; k <= 72; k++) {
+      curve.getPoint(0.066 + (end - 0.066) * (k / 72), temp);
+      stars.dot(temp, 0.22, tint, intensity * 0.09);
+      stars.dot(temp, 0.077, tint, intensity * 0.47);
     }
-    const start = this.atoms.get(a).position;
-    const end = this.atoms.get(b).position;
-    const axis = new THREE.Vector3().subVectors(end, start);
-    const distance = axis.length();
-    axis.normalize();
-    const offset = new THREE.Vector3().crossVectors(axis, FACE);
-    if (offset.lengthSq() < 0.01) offset.crossVectors(axis, UP);
-    offset.normalize();
-    const radius = runs.length === 1 ? 0.07 : 0.047;
-    const reach = separated ? 0.42 + 0.58 * opacity : 1;
-    for (const [i, halves] of runs.entries()) {
-      const shift = (i - (runs.length - 1) / 2) * 0.135;
-      for (const [j, mesh] of halves.entries()) {
-        mesh.position.copy(start).lerp(end, j === 0 ? 0.25 * reach : 1 - 0.25 * reach).addScaledVector(offset, shift);
-        mesh.quaternion.setFromUnitVectors(UP, axis);
-        mesh.scale.set(radius, distance * 0.5 * reach + 0.013, radius);
-        mesh.material.color.copy(mesh.userData.color);
-        if (color) mesh.material.color.lerp(color, tint);
-        mesh.material.emissive.set(0x000000);
-        if (color) mesh.material.emissive.copy(color).multiplyScalar(tint * 0.33);
-        setOpacity(mesh, opacity);
+    curve.getPoint(end, tip);
+    q.setFromUnitVectors(Y, curve.getTangent(end));
+    tips.setMatrixAt(
+      tips.count,
+      matrix.compose(tip, q, scale.set(0.088, 0.205, 0.088).multiplyScalar(intensity)),
+    );
+    tips.setColorAt(tips.count++, new T.Color().setRGB(...tint));
+    for (let k = 0; k < (kind === 'proton' || single ? 1 : 2); k++) {
+      const u = 0.123 + 0.593 * ((s.f * 2.75) % 1) + 0.088 * k;
+      for (let trail = 0; trail < 16; trail++) {
+        curve.getPoint(Math.max(0.1, u - trail * 0.008), tip);
+        stars.dot(tip, 0.104, tint, intensity * (1 - trail / 16) * 0.38);
+      }
+      curve.getPoint(u, tip);
+      stars.dot(tip, 0.69, tint, intensity * 0.64);
+      stars.dot(tip, 0.193, tint, intensity * 1.9);
+      stars.dot(tip, 0.113, [1, 1, 1], intensity * 2);
+    }
+  }
+  flash(s) {
+    const amp = Math.sin(Math.PI * s.mix);
+    for (const id of this.sites) {
+      const p = this.pos[id];
+      const tint = s.mix < 0.5 ? gold : mint;
+      this.stars.dot(p, 1.8, tint, 0.58 * amp);
+      for (let j = 0; j < 68; j++) {
+        const t = j * 2.39996,
+          radius = (0.17 + 0.83 * ((j * 0.618) % 1)) * s.mix;
+        temp
+          .set(Math.cos(t), Math.sin(t), Math.sin(t * 7.2))
+          .multiplyScalar(radius)
+          .add(p);
+        this.stars.dot(temp, 0.041 + (0.078 * (j % 3)) / 3, tint, amp * 0.9);
       }
     }
   }
-
-  updateFlow(flow, fraction) {
-    const point = id => this.atoms.get(id).position;
-    const arc = makeArc(flowPoint(flow.from, point), flowPoint(flow.to, point));
-    const positions = flow.line.geometry.getAttribute('position');
-    const node = new THREE.Vector3();
-    for (let i = 0; i <= ARC_SEGMENTS; i += 1) {
-      arc.getPoint(i / ARC_SEGMENTS, node);
-      positions.setXYZ(i, node.x, node.y, node.z);
-    }
-    positions.needsUpdate = true;
-    const distances = flow.line.geometry.getAttribute('lineDistance');
-    if (distances) {
-      let length = 0;
-      for (let i = 1; i <= ARC_SEGMENTS; i += 1) {
-        length += Math.hypot(
-          positions.getX(i) - positions.getX(i - 1),
-          positions.getY(i) - positions.getY(i - 1),
-          positions.getZ(i) - positions.getZ(i - 1),
-        );
-        distances.setX(i, length);
-      }
-      distances.needsUpdate = true;
-    } else {
-      flow.line.computeLineDistances();
-    }
-    flow.tip.position.copy(arc.v2);
-    flow.tip.quaternion.setFromUnitVectors(UP, arc.getTangent(1));
-    flow.beads.forEach((bead, index) => arc.getPoint(0.15 + fraction * 0.64 + index * 0.095, bead.position));
-    arc.getPoint(0.5, flow.at);
-    flow.at.y += 0.38;
-  }
-
-  showFlowMarkers(flow, opacity) {
-    this.highlightedFlows.push(flow);
-    for (const { anchor, atom, mesh, size } of flow.markers) {
-      if (atom) mesh.position.copy(atom.position);
-      else mesh.position.fromArray(anchor);
-      mesh.scale.setScalar(size);
-      setOpacity(mesh, opacity);
-    }
-  }
-
-  render(stepIndex, fraction, {
-    electron = true, labels = true, selectedAtom = null, cueAtoms = [], educational = false, cinematic = false,
-  } = {}) {
-    if (!this.reaction) return;
-    const index = Math.max(0, Math.min(this.reaction.steps.length - 1, stepIndex));
-    const current = this.reaction.steps[index].scene;
-    const previous = this.reaction.steps[Math.max(0, index - 1)].scene;
-    const phase = clamp(fraction);
-    const blend = smooth(phase);
-    if (!cinematic) {
-      this.movieTime = null;
-      this.movieEntry = null;
-    }
-    this.focusStep(index, blend, !cinematic);
-    for (const [id, atom] of this.atoms) {
-      const from = previous.positions[id];
-      const to = current.positions[id];
-      if (from || to) {
-        atom.position.fromArray(from || to).lerp(this.projected.fromArray(to || from), blend);
-      }
-      setOpacity(atom, from ? (to ? 1 : 1 - blend) : (to ? blend : 0));
-    }
-    const layer = this.stepLayers[index];
-    const previousLayer = this.stepLayers[Math.max(0, index - 1)];
-    for (const [id, bond] of this.bonds) {
-      const from = previousLayer.bondIds.has(id);
-      const to = layer.bondIds.has(id);
-      if (from === to) {
-        this.updateBond(bond, Number(to));
-        continue;
-      }
-      const otherOrder = (to ? previousLayer : layer).bondOrders.get(bond.pair) ?? 0;
-      const changed = bond.order > otherOrder;
-      const opacity = to ? smooth(clamp((phase - 0.18) / 0.64)) : 1 - smooth(clamp((phase - 0.08) / 0.53));
-      const tint = electron && changed ? Math.min(1, Math.sin(Math.PI * phase) * 1.35) : 0;
-      const color = tint > 0.01 ? (to ? BOND_FORM : BOND_BREAK) : null;
-      this.updateBond(bond, opacity, color, tint, otherOrder === 0);
-    }
-
-    if (this.activeLayer && this.activeLayer !== layer) this.hideLayer(this.activeLayer);
-    this.activeLayer = layer;
-    const newLabelLayer = blend < 0.55 ? previousLayer : layer;
-    if (this.labelLayer && this.labelLayer !== newLabelLayer) {
-      for (const item of this.labelLayer.labels) item.element.hidden = true;
-    }
-    this.labelLayer = newLabelLayer;
-    this.showLabels = labels;
-    for (const item of newLabelLayer.labels) item.element.hidden = !labels;
-    for (const flow of this.highlightedFlows) {
-      for (const { mesh } of flow.markers) mesh.visible = false;
-    }
-    this.highlightedFlows = [];
-    for (const flow of layer.flows) {
-      flow.group.visible = electron;
-      flow.label.hidden = !electron;
-      if (electron) {
-        this.updateFlow(flow, blend);
-        this.showFlowMarkers(flow, 0.88);
+  trace(id, s) {
+    const { stars, pos } = this;
+    stars.dot(pos[id], 2.15, gold, 0.48);
+    stars.dot(pos[id], 1.21, gold, 1.08);
+    for (let j = 1; j <= s.i; j++) {
+      const a = coord(this.steps[j].prev[id]);
+      const b = j === s.i ? pos[id] : coord(this.steps[j].next[id]);
+      if (a.distanceTo(b) < 0.08) continue;
+      const count = Math.ceil(a.distanceTo(b) * 13);
+      for (let k = 0; k < count; k++) {
+        stars.dot(temp.copy(a).lerp(b, k / count), 0.066, gold, 0.36 + (0.5 * k) / count);
       }
     }
-    if (electron && layer.flows.length === 0 && phase < 0.42) {
-      for (const flow of previousLayer.flows) {
-        if (flow.kind === 'electron') this.showFlowMarkers(flow, 0.66 * (1 - phase / 0.42));
-      }
-    }
-
-    const guideStep = this.reaction.guide?.step ?? Infinity;
-    this.updateCueRings(this.highlightedFlows.length ? [] : cueAtoms, phase);
-    const showOxidation = electron && !educational && index >= guideStep;
-    const showResult = index > guideStep && blend >= 0.55;
-    let selectedHasBadge = false;
-    for (const badge of this.oxidationBadges) {
-      const active = showOxidation && this.atoms.get(badge.id)?.visible;
-      const value = showResult ? badge.to : `${badge.from} → ${badge.to}`;
-      const selected = active && badge.id === selectedAtom;
-      badge.element.classList.toggle('is-selected', selected);
-      selectedHasBadge ||= selected;
-      this.updateAtomBadge(badge, active, `${this.reaction.atoms[badge.id]} ${value}`);
-      if (active) badge.element.style.setProperty('--number-progress', `${index > guideStep ? 100 : phase * 100}%`);
-    }
-    this.trackBadge.id = selectedAtom;
-    this.updateAtomBadge(this.trackBadge, !!this.atoms.get(selectedAtom)?.visible && !selectedHasBadge,
-      this.reaction.atoms[selectedAtom]);
-    this.updateAtomTracking(selectedAtom, previous);
-    if (cinematic) this.directCamera(index + phase);
-    this.requestDraw();
-  }
-
-  hideLayer(layer) {
-    for (const flow of layer.flows) {
-      flow.group.visible = false;
-      flow.label.hidden = true;
-    }
-  }
-
-  focusStep(index, blend, adjustDistance) {
-    const before = this.stepBoxes[Math.max(0, index - 1)];
-    const after = this.stepBoxes[index];
-    const lastFit = this.fitDistance();
-    this.focusBox.min.copy(before.min).lerp(after.min, blend);
-    this.focusBox.max.copy(before.max).lerp(after.max, blend);
-    const fit = this.fitDistance();
-    if (adjustDistance && Math.abs(fit - lastFit) > 0.00001) {
-      this.setDistance(this.controls.getDistance() * fit / lastFit);
-    }
-  }
-
-  directCamera(time) {
-    if (this.movieTime === null) {
-      this.movieEntry = {
-        started: performance.now(),
-        target: this.controls.target.clone(),
-        offset: this.camera.position.clone().sub(this.controls.target),
-      };
-    }
-    this.movieTime = time;
-    this.moveMovieCamera(performance.now());
-  }
-
-  moveMovieCamera(now) {
-    if (this.movieTime === null) return;
-    const time = this.movieTime;
-    const atomPoint = id => this.atoms.get(id)?.position;
-    const sampleFlow = (step, index, fraction) => {
-      const flow = this.reaction.steps[step]?.flows?.[index];
-      if (!flow) return null;
-      const { from, to } = flow;
-      const arc = makeArc(flowPoint(from, atomPoint), flowPoint(to, atomPoint));
-      const progress = fraction === 'bead' ? 0.15 + 0.64 * smooth(clamp(time - step)) : clamp(fraction);
-      return arc.getPoint(progress);
-    };
-    const { target, offset } = cameraPose(this.shots, time, {
-      box: this.camera.aspect < 1.5 ? this.focusBox : this.fitBox,
-      camera: this.camera,
-      atomPoint,
-      flowPoint: sampleFlow,
-    });
-    if (this.movieEntry) {
-      const entry = this.movieEntry;
-      const blend = THREE.MathUtils.smootherstep(now, entry.started, entry.started + 550);
-      target.lerp(entry.target, 1 - blend);
-      offset.lerp(entry.offset, 1 - blend);
-      if (blend >= 1) this.movieEntry = null;
-    }
-    this.controls.target.copy(target);
-    this.camera.position.copy(target).add(offset);
-    const fit = this.fitDistance();
-    this.controls.minDistance = Math.min(fit * 0.32, offset.length() * 0.9);
-    this.controls.maxDistance = Math.max(fit * 2.75, offset.length() * 1.1);
-    this.updateCamera();
-  }
-
-  takeCameraControl() {
-    if (this.movieTime === null) return;
-    this.movieTime = null;
-    this.movieEntry = null;
-    this.onCameraControl?.();
-  }
-
-  fitDistance() {
-    const narrow = this.camera.aspect < 1.5;
-    const { min, max } = narrow ? this.focusBox : this.fitBox;
-    const x = Math.max(this.target.x - min.x, max.x - this.target.x);
-    const y = Math.max(this.target.y - min.y, max.y - this.target.y);
-    const z = Math.max(this.target.z - min.z, max.z - this.target.z);
-    const halfFov = THREE.MathUtils.degToRad(this.camera.fov / 2);
-    const vertical = y / Math.tan(halfFov);
-    const horizontal = x / (Math.tan(halfFov) * this.camera.aspect);
-    return Math.max(vertical, horizontal) * (narrow ? 1.1 : 1.15) + z;
-  }
-
-  resize() {
-    const width = this.mount.clientWidth;
-    const height = this.mount.clientHeight;
-    if (!width || !height) return;
-    const previousFit = this.fitDistance();
-    this.width = width;
-    this.height = height;
-    for (const badge of this.oxidationBadges ?? []) badge.measure = null;
-    if (this.trackBadge) this.trackBadge.measure = null;
-    this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
-    this.renderer.setSize(width, height, false);
-    if (!this.sized) {
-      this.sized = true;
-      this.frameOverview();
-      return;
-    }
-    if (this.movieTime === null) {
-      this.setDistance(this.controls.getDistance() * this.fitDistance() / previousFit);
-    } else {
-      this.moveMovieCamera(performance.now());
-    }
-    this.requestDraw();
-  }
-
-  reset() {
-    this.takeCameraControl();
-    this.frameOverview();
-  }
-
-  frameOverview() {
-    const distance = this.fitDistance();
-    this.controls.minDistance = distance * 0.32;
-    this.controls.maxDistance = distance * 2.75;
-    this.camera.position.copy(this.target).addScaledVector(CAMERA_DIRECTION, distance);
-    this.controls.target.copy(this.target);
-    this.updateCamera();
-    this.requestDraw();
-  }
-
-  setDistance(distance) {
-    const fit = this.fitDistance();
-    this.controls.minDistance = fit * 0.32;
-    this.controls.maxDistance = fit * 2.75;
-    const zoom = THREE.MathUtils.clamp(distance, this.controls.minDistance, this.controls.maxDistance);
-    const offset = new THREE.Vector3().subVectors(this.camera.position, this.controls.target);
-    this.camera.position.copy(this.controls.target).add(offset.setLength(zoom));
-    this.updateCamera();
-    this.requestDraw();
-  }
-
-  zoom(direction) {
-    this.takeCameraControl();
-    this.setDistance(this.controls.getDistance() * (direction > 0 ? 0.82 : 1.22));
-  }
-
-  updateCamera() {
-    this.movingCamera = true;
-    this.controls.update();
-    this.movingCamera = false;
-  }
-
-  requestDraw() {
-    if (this.queued) return;
-    this.queued = true;
-    requestAnimationFrame(now => {
-      this.queued = false;
-      if (!this.width || !this.height) return;
-      if (this.movieEntry) {
-        this.moveMovieCamera(now);
-        if (this.movieEntry) this.requestDraw();
-      }
-      for (const flow of this.highlightedFlows) {
-        for (const { mesh } of flow.markers) mesh.quaternion.copy(this.camera.quaternion);
-      }
-      for (const ring of this.cueRings) if (ring.visible) ring.quaternion.copy(this.camera.quaternion);
-      if (this.trackTrace?.group.visible) this.trackTrace.origin.quaternion.copy(this.camera.quaternion);
-      this.renderer.render(this.scene, this.camera);
-      if (!this.activeLayer) return;
-      for (const item of this.labelLayer.labels) {
-        if (this.showLabels) this.projectLabel(item.element, item.at);
-      }
-      for (const flow of this.activeLayer.flows) {
-        if (flow.group.visible) this.projectLabel(flow.label, flow.at);
-      }
-      this.layoutAtomBadges();
-    });
-  }
-
-  layoutAtomBadges() {
-    const badges = [...this.oxidationBadges, this.trackBadge].filter(badge => badge.active);
-    if (!badges.length) return;
-    const labels = [
-      ...this.labelLayer.labels.map(item => item.element),
-      ...this.activeLayer.flows.map(flow => flow.label),
-    ];
-    const overlayBounds = this.overlay.getBoundingClientRect();
-    const occupied = labels.filter(element => !element.hidden).map(element => {
-      const { left, top, right, bottom } = element.getBoundingClientRect();
-      return {
-        left: left - overlayBounds.left - 4, top: top - overlayBounds.top - 4,
-        right: right - overlayBounds.left + 4, bottom: bottom - overlayBounds.top + 4,
-      };
-    });
-    for (const atom of this.atoms.values()) {
-      if (!atom.visible) continue;
-      const center = this.screenPoint(atom.position);
-      if (!center) continue;
-      const radius = this.atomPixels(atom);
-      occupied.push({
-        left: center.x - radius, top: center.y - radius, right: center.x + radius, bottom: center.y + radius,
-      });
-    }
-    for (const badge of badges) this.placeAtomBadge(badge, occupied);
-  }
-
-  screenPoint(point) {
-    const projected = this.projected.copy(point).project(this.camera);
-    if (Math.abs(projected.x) >= 0.98 || Math.abs(projected.y) >= 0.96 || Math.abs(projected.z) >= 1) return null;
-    return { x: (0.5 + projected.x / 2) * this.width, y: (0.5 - projected.y / 2) * this.height };
-  }
-
-  atomPixels(atom) {
-    const distance = this.camera.position.distanceTo(atom.position);
-    return atom.scale.x * this.height / (2 * distance * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
-  }
-
-  placeAtomBadge(badge, occupied) {
-    const atom = this.atoms.get(badge.id);
-    const center = this.screenPoint(atom.position);
-    badge.element.hidden = !center;
-    badge.leader.hidden = !center;
-    if (!center) return;
-    badge.measure ??= { halfWidth: badge.element.offsetWidth / 2 + 3, halfHeight: badge.element.offsetHeight / 2 + 3 };
-    const { halfWidth, halfHeight } = badge.measure;
-    const x = center.x;
-    const y = center.y;
-    const radius = this.atomPixels(atom);
-    const side = x < this.width / 2 ? -1 : 1;
-    const horizontal = halfWidth + radius + 15;
-    const vertical = halfHeight + radius + 13;
-    const options = [
-      [side * horizontal, -vertical], [side * horizontal, vertical], [side * horizontal, 0],
-      [0, -vertical * 1.65], [0, vertical * 1.65],
-      [-side * horizontal, -vertical], [-side * horizontal, vertical],
-      [side * horizontal * 1.6, -vertical], [side * horizontal * 1.6, vertical],
-    ];
-    let best;
-    for (const [dx, dy] of options) {
-      const left = THREE.MathUtils.clamp(x + dx - halfWidth, 3, this.width - 2 * halfWidth - 3);
-      const top = THREE.MathUtils.clamp(y + dy - halfHeight, 3, this.height - 2 * halfHeight - 3);
-      const box = { left, top, right: left + 2 * halfWidth, bottom: top + 2 * halfHeight };
-      const overlap = occupied.reduce((total, other) => total + overlapArea(box, other), 0);
-      if (!best || overlap < best.overlap) best = { box, overlap };
-      if (overlap === 0) break;
-    }
-    const left = best.box.left + halfWidth;
-    const top = best.box.top + halfHeight;
-    occupied.push(best.box);
-    badge.element.style.left = `${left}px`;
-    badge.element.style.top = `${top}px`;
-    const dx = left - x;
-    const dy = top - y;
-    const distance = Math.hypot(dx, dy);
-    const edge = Math.min(radius, distance * 0.6);
-    badge.leader.style.left = `${x + dx * edge / (distance || 1)}px`;
-    badge.leader.style.top = `${y + dy * edge / (distance || 1)}px`;
-    badge.leader.style.width = `${distance - edge}px`;
-    badge.leader.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
-  }
-
-  projectLabel(element, point) {
-    const location = this.screenPoint(point);
-    element.hidden = !location;
-    if (!location) return;
-    element.style.left = `${location.x}px`;
-    element.style.top = `${location.y}px`;
   }
 }

@@ -37,16 +37,19 @@ function translated(prefix, origin, coordinates, bonds) {
   );
 }
 
+// The labels used by the existing camera and tracking cues are internal IDs.
+// "c3" denotes indigo C-2 (the central alkene), "c2" denotes C-3 (the ketone).
+// The two copies are related by inversion, giving the E form of indigo.
 const indigoPositions = {
-  c3: [0, 0, 0], c2: [0.5, -0.68, 0], n: [1.28, -0.42, 0],
-  c7a: [1.27, 0.41, 0], c3a: [0.48, 0.67, 0], c4: [0.48, 1.47, 0],
-  c5: [1.18, 1.88, 0], c6: [1.89, 1.47, 0], c7: [1.89, 0.67, 0],
-  carbonyl: [0.25, -1.38, 0], nh: [1.88, -0.88, 0], h4: [-0.13, 1.83, 0],
-  h5: [1.18, 2.58, 0], h6: [2.5, 1.82, 0], h7: [2.49, 0.31, 0],
+  c3: [0, 0, 0], c2: [0.39, 0.557, 0], n: [0.36, -0.537, 0],
+  c7a: [0.99, -0.355, 0], c3a: [1.012, 0.308, 0], c4: [1.58, 0.623, 0],
+  c5: [2.14, 0.282, 0], c6: [2.13, -0.374, 0], c7: [1.56, -0.696, 0],
+  carbonyl: [0.235, 1.126, 0], nh: [0.163, -0.984, 0], h4: [1.59, 1.129, 0],
+  h5: [2.579, 0.527, 0], h6: [2.563, -0.631, 0], h7: [1.55, -1.207, 0],
 };
 
 const indigoBonds = [
-  ['c3', 'c2'], ['c2', 'n'], ['n', 'c7a'], ['c7a', 'c3a', 2], ['c3a', 'c3'],
+  ['c3', 'n'], ['n', 'c7a'], ['c7a', 'c3a', 2], ['c3a', 'c2'], ['c2', 'c3'],
   ['c3a', 'c4'], ['c4', 'c5', 2], ['c5', 'c6'], ['c6', 'c7', 2], ['c7', 'c7a'],
   ['c2', 'carbonyl', 2], ['n', 'nh'], ['c4', 'h4'], ['c6', 'h6'], ['c7', 'h7'],
 ];
@@ -54,30 +57,24 @@ const indigoBonds = [
 function indigoHalf(prefix, direction, center, sulfonated) {
   const coordinates = { ...indigoPositions };
   const bonds = [...indigoBonds];
-  const s = 0.76;
   if (sulfonated) {
     delete coordinates.h5;
     Object.assign(coordinates, {
-      sul: [1.19, 2.76, 0.09], sulO1: [0.44, 3.03, 0.23],
-      sulO2: [1.76, 3.14, 0.54], sulO3: [1.39, 2.99, -0.63],
+      sul: [2.805, 0.65, 0.09], sulO1: [3.296, 0.213, 0.302],
+      sulO2: [2.721, 1.231, 0.472], sulO3: [3.037, 0.847, -0.557],
     });
     bonds.push(['c5', 'sul'], ['sul', 'sulO1', 2], ['sul', 'sulO2', 2], ['sul', 'sulO3']);
   } else {
     bonds.push(['c5', 'h5']);
   }
-
-  const rotation = Math.PI / 10;
-  const cos = Math.cos(rotation);
-  const sin = Math.sin(rotation);
-  const positions = Object.fromEntries(Object.entries(coordinates).map(([id, [x, y, z]]) => [
-    id,
-    [(x * cos + y * sin) * s * direction, (y * cos - x * sin) * s * direction, z * s],
+  const positions = Object.fromEntries(Object.entries(coordinates).map(([id, point]) => [
+    id, point.map(value => value * direction),
   ]));
   return translated(prefix, center, positions, bonds);
 }
 
 function indigoFamily(sulfonated, split = false) {
-  const center = split ? 1.23 : 0.4;
+  const center = split ? 1.23 : 0.36;
   const left = indigoHalf('l-', -1, [-center, 0, 0], sulfonated);
   const right = indigoHalf('r-', 1, [center, 0, 0], sulfonated);
   const joined = scene([left, right], []);
@@ -97,30 +94,31 @@ function indigoAtoms(sulfonated) {
   }));
 }
 
-const bleachApproach = { distance: 1.85, height: 1.55 };
+const bleachApproach = { distance: 1.17, height: 1.93 };
 
 function bleachReactants(sulfonated, approach = false) {
   const distance = approach ? bleachApproach.distance : 3.68;
-  const height = approach ? bleachApproach.height : 1.06;
+  const height = approach ? bleachApproach.height : 1.89;
+  const depth = approach ? 0.88 : 0.22;
   const dye = indigoFamily(sulfonated);
   const oxidants = ['l-', 'r-'].map((prefix, index) => {
     const sign = index === 0 ? -1 : 1;
     if (sulfonated) {
-      return translated(prefix, [sign * distance, -sign * height, 0.15], {
-        addedO: [-sign * 0.4, 0, 0], chlorine: [sign * 0.26, sign * 0.31, 0.05],
+      return translated(prefix, [sign * distance, -sign * height, depth], {
+        addedO: [-sign * 0.36, 0, 0], chlorine: [sign * 0.39, -sign * 0.22, 0.06],
       }, [['addedO', 'chlorine']]);
     }
-    return translated(prefix, [sign * distance, -sign * height, 0.27], {
-      addedO: [-sign * 0.37, 0, 0], waterO: [sign * 0.34, 0, 0.04],
-      movingH: [-sign * 0.56, -sign * 0.43, 0.02], waterH: [sign * 0.57, sign * 0.28, 0.3],
+    return translated(prefix, [sign * distance, -sign * height, depth], {
+      addedO: [-sign * 0.36, 0, 0], waterO: [sign * 0.36, 0, 0],
+      movingH: [-sign * 0.45, -sign * 0.48, 0.03], waterH: [sign * 0.45, sign * 0.21, 0.43],
     }, [['addedO', 'waterO'], ['addedO', 'movingH'], ['waterO', 'waterH']]);
   });
   const abbreviation = sulfonated ? 'ClO⁻' : 'H₂O₂';
   const dyeLabel = sulfonated ? '靛蓝胭脂红²⁻' : '靛蓝';
   return scene([dye, ...oxidants], [
-    label(abbreviation, -distance, height - 0.69, 'acceptor'),
-    label(abbreviation, distance, -height - 0.69, 'acceptor'),
-    label(dyeLabel, 0, -1.56, 'donor'),
+    label(abbreviation, -distance, height + 0.88, 'acceptor'),
+    label(abbreviation, distance, -height - 0.88, 'acceptor'),
+    label(dyeLabel, 0, -1.78, 'donor'),
   ]);
 }
 
@@ -129,23 +127,23 @@ function bleachProducts(sulfonated) {
   const byproducts = ['l-', 'r-'].map((prefix, index) => {
     const sign = index === 0 ? -1 : 1;
     const c = dye.positions[prefix + 'c3'];
-    dye.positions[prefix + 'addedO'] = [c[0] - 0.5 * sign, -0.26 * sign, 0];
+    dye.positions[prefix + 'addedO'] = [c[0] - 0.594 * sign, 0, 0];
     dye.bonds.push([prefix + 'c3', prefix + 'addedO', 2]);
     if (sulfonated) {
-      return translated(prefix, [sign * 4.26, -sign * 1.25, 0.18], {
+      return translated(prefix, [sign * 3.95, -sign * 1.98, 0.18], {
         chlorine: [0, 0, 0],
       }, []);
     }
-    return translated(prefix, [sign * 3.87, -sign * 1.35, 0.24], {
-      waterO: [0, 0, 0], movingH: [-sign * 0.45, 0.17, 0.06], waterH: [sign * 0.27, 0.39, 0.09],
+    return translated(prefix, [sign * 3.75, -sign * 1.99, 0.24], {
+      waterO: [0, 0, 0], movingH: [-sign * 0.36, -sign * 0.35, 0.04], waterH: [sign * 0.32, sign * 0.11, 0.39],
     }, [['waterO', 'movingH'], ['waterO', 'waterH']]);
   });
 
   const product = sulfonated ? '靛红-5-磺酸根' : '靛红';
   const sideProduct = sulfonated ? 'Cl⁻' : 'H₂O';
   return scene([dye, ...byproducts], [
-    label(product, -1.82, -2.56), label(product, 2.03, -0.95),
-    label(sideProduct, -4.1, 0.63), label(sideProduct, 4.1, -1.92),
+    label(product, -2.5, -1.87), label(product, 2.5, 1.87),
+    label(sideProduct, -3.82, 2.72), label(sideProduct, 3.82, -2.72),
   ]);
 }
 
@@ -165,7 +163,7 @@ const hypochlorite = {
     role('电子受体', '次氯酸根 ClO⁻', '两个 Cl 各形式得到 2e⁻，最后成为 Cl⁻。', 'acceptor'),
   ],
   ledger: [
-    entry('两个发色中心碳', '0 → +2', '各失 2e⁻，合计 4e⁻。', 'donor'),
+    entry('两个发色中心碳', '+1 → +3', '各失 2e⁻，合计 4e⁻。', 'donor'),
     entry('两个次氯酸根的氯', '+1 → −1', '各得 2e⁻，合计 4e⁻。', 'acceptor'),
     entry('钠离子', '+1 → +1', '水中的旁观离子，净离子式中省略。'),
   ],
@@ -174,22 +172,23 @@ const hypochlorite = {
     macro: ['蓝色', '蓝色', '蓝色', '蓝色减退'],
     equations: ['NaClO → Na⁺ + ClO⁻', null, null, null],
     badges: [
-      { id: 'l-c3', from: '0', to: '+2', tone: 'donor' },
+      { id: 'l-c3', from: '+1', to: '+3', tone: 'donor' },
       { id: 'l-chlorine', from: '+1', to: '−1', tone: 'acceptor' },
     ],
   },
   guide: { step: 2, from: '靛蓝胭脂红的两个中央碳', to: '两个 ClO⁻ 中的氯', amount: '4e⁻', kind: 'electron' },
   tracks: [
-    { id: 'l-c3', short: '发色碳', path: ['靛蓝胭脂红²⁻', '靛红-5-磺酸根'], before: '靛蓝胭脂红中央双键的碳', after: '靛红-5-磺酸根的羰基碳', change: '0 → +2' },
+    { id: 'l-c3', short: '发色碳', path: ['靛蓝胭脂红²⁻', '靛红-5-磺酸根'], before: '靛蓝胭脂红中央双键的碳', after: '靛红-5-磺酸根的羰基碳', change: '+1 → +3' },
     { id: 'l-addedO', short: '转移氧', path: ['ClO⁻', '靛红-5-磺酸根'], before: '次氯酸根的氧', after: '靛红-5-磺酸根的羰基氧', change: '−2 → −2' },
     { id: 'l-chlorine', short: '氯', path: ['ClO⁻', 'Cl⁻'], before: '次氯酸根的氯', after: '游离氯离子 Cl⁻', change: '+1 → −1' },
   ],
   color: {
     before: '#2456ac',
     after: '#e8cea0',
-    description: '氧化切断中央共轭连接，蓝色吸收显著减弱。',
+    description: '中央共轭连接被切断，溶液的蓝色显著减弱。',
   },
   sources: [
+    { label: '靛蓝胭脂红的结构和光谱', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9369777/' },
     { label: '靛蓝胭脂红与次氯酸根的产物和计量', url: 'https://pubmed.ncbi.nlm.nih.gov/12774908/' },
     { label: '质谱追踪次氯酸根脱色', url: 'https://doi.org/10.1002/rcm.3037' },
     oxidationState,
@@ -202,8 +201,8 @@ const hypochlorite = {
       '接下来只比较起点和终点的结构。靠近的方向用于呈现净变化，真实反应可经过中间体。',
       hypochloriteEquation, bleachReactants(true, true)),
     step('追踪电子归属', '从两个中央 C 分别记 2e⁻ 到两个 Cl。',
-      '碳从 0 升到 +2，氯从 +1 降到 −1。箭头按氧化态显示形式电子收支。',
-      '2 × (C：0 → +2)　｜　2 × (Cl：+1 → −1)', bleachReactants(true, true), [
+      '每个中央碳原本连着氮，氧化数为 +1。形成新羰基后升至 +3，氯由 +1 降至 −1。箭头表示形式电子收支。',
+      '2 × (C：+1 → +3)　｜　2 × (Cl：+1 → −1)', bleachReactants(true, true), [
         { from: 'l-c3', to: 'l-chlorine', label: '2e⁻', kind: 'electron' },
         { from: 'r-c3', to: 'r-chlorine', label: '2e⁻', kind: 'electron' },
       ]),
@@ -230,7 +229,7 @@ const hydrogenPeroxide = {
     role('电子受体', '过氧化氢 H₂O₂', '每个分子的两个氧各形式得到 1e⁻。', 'acceptor'),
   ],
   ledger: [
-    entry('两个发色中心碳', '0 → +2', '各失 2e⁻，合计 4e⁻。', 'donor'),
+    entry('两个发色中心碳', '+1 → +3', '各失 2e⁻，合计 4e⁻。', 'donor'),
     entry('四个过氧化氢氧', '−1 → −2', '各得 1e⁻，合计 4e⁻。', 'acceptor'),
     entry('氢', '+1 → +1', '过氧化氢的氢最终进入水分子。'),
   ],
@@ -239,13 +238,13 @@ const hydrogenPeroxide = {
     macro: ['蓝色', '蓝色', '蓝色', '蓝色减退'],
     equations: [null, null, null, peroxideEquation],
     badges: [
-      { id: 'l-c3', from: '0', to: '+2', tone: 'donor' },
+      { id: 'l-c3', from: '+1', to: '+3', tone: 'donor' },
       { id: 'l-waterO', from: '−1', to: '−2', tone: 'acceptor' },
     ],
   },
   guide: { step: 2, from: '靛蓝的两个中央碳', to: '两个 H₂O₂ 中的四个氧', amount: '4e⁻', kind: 'electron' },
   tracks: [
-    { id: 'l-c3', short: '发色碳', path: ['靛蓝', '靛红'], before: '靛蓝中央双键的碳', after: '靛红的羰基碳', change: '0 → +2' },
+    { id: 'l-c3', short: '发色碳', path: ['靛蓝', '靛红'], before: '靛蓝中央双键的碳', after: '靛红的羰基碳', change: '+1 → +3' },
     { id: 'l-addedO', short: '成羰基的氧', path: ['H₂O₂', '靛红'], before: '左侧 H₂O₂ 的第一个氧', after: '靛红的羰基氧', change: '−1 → −2' },
     { id: 'l-waterO', short: '成水的氧', path: ['H₂O₂', 'H₂O'], before: '左侧 H₂O₂ 的另一个氧', after: '水分子的氧', change: '−1 → −2' },
   ],
@@ -255,19 +254,20 @@ const hydrogenPeroxide = {
     description: '靛蓝的蓝色消退。生成的靛红可有自身颜色。',
   },
   sources: [
+    { label: 'PubChem · 靛蓝分子结构', url: 'https://pubchem.ncbi.nlm.nih.gov/compound/10215' },
     { label: '过氧化氢氧化靛蓝生成靛红的研究', url: 'https://doi.org/10.1016/j.dyepig.2026.113858' },
     oxidationState,
   ],
   steps: [
     step('辨认反应物', '找到靛蓝的 C=C 和双氧水的 O–O。',
-      '以靛蓝氧化生成靛红为例。方程式表示完全转化的净计量，双氧水中每个氧的氧化态都是 −1。',
+      '选取靛蓝氧化成靛红这一条途径。方程式只表示净计量，产物和转化程度受条件影响。双氧水中氧的氧化数为 −1。',
       peroxideEquation, bleachReactants(false)),
     step('对准要追踪的键', '每个双氧水分子用一个 O–O 单键连着两个氧。',
       '画面把两个过氧化氢分子放在色素两侧，以便逐个检查它们的氧和氢在净反应中的去向。',
       'H–O–O–H　　靛蓝 C=C　　H–O–O–H', bleachReactants(false, true)),
     step('追踪电子归属', '每个 C 对应两个过氧氧，总计交出 4e⁻。',
-      '每个 H₂O₂ 共得到 2e⁻。同一分子中的两个氧各从 −1 降到 −2。',
-      '2 × (C：0 → +2)　｜　4 × (O：−1 → −2)', bleachReactants(false, true), [
+      '原本和氮相连的两个中央碳各由 +1 升至 +3。每个 H₂O₂ 共得到 2e⁻，两个氧各从 −1 降到 −2。',
+      '2 × (C：+1 → +3)　｜　4 × (O：−1 → −2)', bleachReactants(false, true), [
         { from: 'l-c3', to: { atoms: ['l-addedO', 'l-waterO'] }, label: '2e⁻ / 2 O', kind: 'electron' },
         { from: 'r-c3', to: { atoms: ['r-addedO', 'r-waterO'] }, label: '2e⁻ / 2 O', kind: 'electron' },
       ]),
@@ -283,23 +283,23 @@ function fuchsinSkeleton(adduct) {
   const bonds = [];
 
   // The three para-aminophenyl groups show the chromophore. Their H atoms are implicit.
-  const ringRadius = 0.51;
-  const stem = 1.12;
-  for (const [ring, angle] of [Math.PI, 1.08, -1.08].entries()) {
-    const axis = [Math.cos(angle), Math.sin(angle)];
-    const ringDepth = adduct ? 0.29 : 0.05;
-    const ringTilt = ring === 2 ? -0.28 : 0.25;
+  // Rotate the three aryl arms from a trigonal plane to a tetrahedral
+  // arrangement. The fourth direction, towards sulfur, is (0.8, 0, 0.6).
+  const radius = 0.584;
+  const stem = 0.664 + radius;
+  const spread = adduct ? Math.sqrt(8 / 9) : 1;
+  for (const [ring, angle] of [Math.PI, Math.PI / 3, -Math.PI / 3].entries()) {
+    const x = Math.cos(angle), y = Math.sin(angle);
+    const along = adduct ? [0.6 * spread * x - 0.8 / 3, spread * y, -0.8 * spread * x - 0.6 / 3] : [x, y, 0];
+    const across = adduct ? [-0.6 * y, x, 0.8 * y] : [-y, x, 0];
+    const point = (distance, offset = 0) => center.map((v, i) => v + along[i] * distance + across[i] * offset);
     const prefix = 'f-' + ring;
     for (let index = 0; index < 6; index += 1) {
-      const phi = angle + Math.PI + index * Math.PI / 3;
-      positions[prefix + 'c' + index] = [
-        center[0] + stem * axis[0] + ringRadius * Math.cos(phi),
-        center[1] + stem * axis[1] + ringRadius * Math.sin(phi),
-        ringDepth + ringTilt * Math.sin(index * Math.PI / 3),
-      ];
+      const phi = Math.PI + index * Math.PI / 3;
+      positions[prefix + 'c' + index] = point(stem + radius * Math.cos(phi), radius * Math.sin(phi));
       bonds.push([prefix + 'c' + index, prefix + 'c' + (index + 1) % 6, index % 2 === 0 ? 2 : 1]);
     }
-    positions[prefix + 'n'] = [center[0] + 2.13 * axis[0], center[1] + 2.13 * axis[1], ringDepth];
+    positions[prefix + 'n'] = point(stem + radius + 0.59);
     bonds.push(['f-center', prefix + 'c0'], [prefix + 'c3', prefix + 'n']);
   }
   return molecule(positions, bonds);
@@ -326,23 +326,23 @@ function sulfurScene(state) {
   const adduct = state === 'adduct';
   const hydrated = state !== 'dissolved';
   const dye = fuchsinSkeleton(adduct);
-  const sulfur = translated('s-', [adduct ? -0.61 : 2.28, 0.25, adduct ? -0.29 : 0.03], {
-    center: [0, 0, 0], o1: [0.32, 0.62, 0], o2: [0.38, -0.61, 0.02],
+  const sulfur = translated('s-', adduct ? [-0.812, 0, 0.516] : [2.05, 0.23, 0.12], {
+    center: [0, 0, 0], o1: [0.39, 0.59, -0.12], o2: [0.40, -0.61, -0.13],
   }, [['center', 'o1', 2], ['center', 'o2', hydrated && !adduct ? 1 : 2]]);
 
   const waterThatAdds = molecule({
-    's-o3': [1.24, -1.3, 0.05], 's-h3': [0.81, -1.01, 0.08], 's-h4': [1.7, -1.03, 0.07],
+    's-o3': [1.24, -1.3, 0.05], 's-h3': [1.06, -0.99, 0.42], 's-h4': [1.67, -1.12, -0.08],
   }, [['s-o3', 's-h3'], ['s-o3', 's-h4']]);
   if (hydrated) {
     const [x, y, z] = sulfur.positions['s-center'];
-    waterThatAdds.positions['s-o3'] = [x + 0.43, y + 0.08, z + 0.65];
+    waterThatAdds.positions['s-o3'] = [x - 0.22, y, z + 0.715];
     waterThatAdds.bonds = [['s-center', 's-o3']];
     delete waterThatAdds.positions['s-h4'];
     if (adduct) {
       delete waterThatAdds.positions['s-h3'];
       sulfur.bonds.push(['f-center', 's-center']);
     } else {
-      waterThatAdds.positions['s-h3'] = [x + 0.94, y + 0.15, z + 0.71];
+      waterThatAdds.positions['s-h3'] = [x - 0.25, y + 0.452, z + 0.94];
       waterThatAdds.bonds.push(['s-o3', 's-h3']);
     }
   }
@@ -378,7 +378,7 @@ const sulfurDioxide = {
   ],
   ledger: [
     entry('硫', '+4 → +4', '从 SO₂ 到亚硫酸氢根，再到加合物。'),
-    entry('中央碳', '+1 → +1', '成键使共轭改变，形式氧化态保持不变。'),
+    entry('中央碳', '+1 → +1', '按图中共振式记账，C–S 键的电子对归给硫，中央碳的氧化数不变。'),
   ],
   visual: {
     phases: ['品红色', '遇到水', '褪色', '颜色回来'],
@@ -408,7 +408,7 @@ const sulfurDioxide = {
   ],
   steps: [
     step('辨认发色中心', '三组芳环围绕品红中央的碳。',
-      '取对品红离子作为品红的代表。芳环和氨基上的氢按骨架式惯例省略，参与反应的氢全部显示。',
+      '以对品红离子的一种共振式为例。正电荷可沿共轭结构离域，图中省略芳环和氨基上的氢。',
       '品红⁺、SO₂(aq)、H₂O', sulfurScene('dissolved')),
     step('建立水中平衡', '一部分溶解的 SO₂ 成为亚硫酸氢根。',
       '画面采用 HSO₃⁻ 的 O–H 结构。一个质子由参与水合的水分子转给另一分子水，形成 H₃O⁺。',
@@ -416,13 +416,13 @@ const sulfurDioxide = {
         { from: 's-o3', to: 'w-o', label: 'H⁺', kind: 'proton' },
       ]),
     step('生成 C–S 键', '亚硫酸氢根的硫与中央碳成键。',
-      '中央碳原有的共轭中断。箭头表示形成共价键的电子对，形式氧化态保持不变。',
+      '中央碳由平面三配位变为四配位，跨环共轭中断。箭头表示共用电子对。图中画出一种质子化状态，实际随酸碱度而变。',
       bisulfiteEquation, sulfurScene('adduct'), [
         { from: 's-center', to: 'f-center', label: '1 对 e⁻', kind: 'pair' },
         { from: 's-o3', to: 'v-o', label: 'H⁺', kind: 'proton' },
       ]),
     step('解离并复色', '逆转加成，恢复品红的共轭发色结构。',
-      '当平衡向解离方向移动，C–S 键断开。一个质子从 H₃O⁺ 回到 HSO₃⁻ 的羟基上，品红可复色。',
+      '当平衡向解离方向移动，C–S 键断开。磺酸基的氧接受 H₃O⁺ 提供的质子，重新形成 HSO₃⁻，品红可复色。',
       '品红–SO₃⁻ + H₃O⁺ ⇌ 品红⁺ + HSO₃⁻ + H₂O', sulfurScene('hydrated'), [
         { from: 'v-o', to: 's-o3', label: 'H⁺', kind: 'proton' },
       ]),
@@ -440,10 +440,16 @@ function sodiumPeroxideScene(state) {
     const x = index === 0 ? -2.3 : 2.3;
     const upperWater = water(prefix + 'w-', [x - 0.75, 1.57, 0.24]);
     const lowerWater = water(prefix + 'v-', [x + 0.67, -1.1, 0.08]);
+    // Orient the waters so their departing protons face the peroxide.
+    upperWater.positions[prefix + 'w-h2'] = [x - 0.73, 1.10, 0.39];
+    lowerWater.positions[prefix + 'v-h1'] = [x + 0.40, -0.68, 0.12];
+    lowerWater.positions[prefix + 'v-h2'] = [x + 1.15, -0.96, 0.03];
+    const split = products && index === 1;
+    const halfBond = products ? 0.315 : 0.38;
     const peroxide = translated(prefix, [x, 0.4, 0], {
-      o1: [products && index === 1 ? -0.83 : -0.42, 0, 0.02],
-      o2: [products && index === 1 ? 0.79 : 0.42, 0, 0.1],
-    }, products && index === 1 ? [] : [['o1', 'o2', products ? 2 : 1]]);
+      o1: split ? [-0.83, 0, -0.255] : [-halfBond, 0, 0],
+      o2: split ? [0.79, 0, 0] : [halfBond, 0, 0],
+    }, split ? [] : [['o1', 'o2', products ? 2 : 1]]);
     const upperH = prefix + 'w-h2';
     const lowerH = prefix + 'v-h1';
 
@@ -454,14 +460,14 @@ function sodiumPeroxideScene(state) {
       lowerWater.bonds.shift();
 
       if (!products) {
-        peroxide.positions[upperH] = [x - 0.7, 0.78, 0.1];
-        peroxide.positions[lowerH] = [x + 0.68, -0.03, 0.37];
+        peroxide.positions[upperH] = [x - 0.477, 0.924, 0.096];
+        peroxide.positions[lowerH] = [x + 0.475, 0.203, 0.471];
         peroxide.bonds.push([prefix + 'o1', upperH], [prefix + 'o2', lowerH]);
       } else if (index === 1) {
-        peroxide.positions['a-w-h2'] = [x - 1.26, 0.66, 0.12];
-        peroxide.positions[upperH] = [x - 0.42, 0.69, 0.09];
-        peroxide.positions['a-v-h1'] = [x + 0.37, 0.6, 0.18];
-        peroxide.positions[lowerH] = [x + 1.12, 0.58, 0.32];
+        peroxide.positions['a-w-h2'] = [x - 1.284, 0.619, -0.204];
+        peroxide.positions[upperH] = [x - 0.504, 0.808, -0.215];
+        peroxide.positions['a-v-h1'] = [x + 0.424, 0.436, 0.355];
+        peroxide.positions[lowerH] = [x + 1.122, 0.099, 0.215];
         peroxide.bonds.push(
           [prefix + 'o1', 'a-w-h2'], [prefix + 'o1', upperH],
           [prefix + 'o2', 'a-v-h1'], [prefix + 'o2', lowerH],
@@ -534,7 +540,7 @@ const sodiumPeroxide = {
       '固体过氧化钠由钠离子和过氧根组成。这里画两份过氧根，便于接着比较两份过氧化氢的去向。',
       'Na₂O₂：2 Na⁺ 与 O₂²⁻', sodiumPeroxideScene('ions')),
     step('水解与质子转移', '每个过氧根从两分子水各接受一个 H⁺。',
-      '生成 H₂O₂ 和 OH⁻；过氧根的两个氧仍为 −1，O–O 键仍在。',
+      '按净计量写成 H₂O₂ 和 OH⁻，碱性水溶液中还存在 HO₂⁻。过氧根的两个氧仍为 −1，O–O 键仍在。',
       peroxideHydrolysis, sodiumPeroxideScene('hydrated'), [
         { from: 'a-w-o', to: 'a-o1', label: 'H⁺', kind: 'proton' },
         { from: 'a-v-o', to: 'a-o2', label: 'H⁺', kind: 'proton' },
@@ -547,7 +553,7 @@ const sodiumPeroxide = {
         { from: { atoms: ['a-o1', 'a-o2'] }, to: { atoms: ['b-o1', 'b-o2'] }, label: '2e⁻', kind: 'electron' },
       ]),
     step('识别氧气和水', '左侧形成 O₂，右侧形成两分子 H₂O。',
-      '左侧的 O–O 变成氧气的 O=O，右侧两个氧进入不同的水分子。把水解和歧化相加并消去水，得到页面的总反应式。',
+      '图中左侧 O–O 变成 O=O，右侧 O–O 断开，生成两分子水。这是一种原子配对示意。将水解式乘二再加上歧化式，消去两分子水可得总反应。',
       disproportionation, sodiumPeroxideScene('products')),
   ],
 };
