@@ -40,4 +40,4 @@ node tests/timeline.mjs
 - `js/choreography.js` 在音频时间和分幕进度之间换算，生成键的差异和插值。`js/lab-scene.js` 负责三维取景、追踪、键与电子收支光带。
 - `js/electrons.js` 绘制电子云，`js/optics.js` 处理粒子、溶液背景和材质，`js/envelope.js` 提取连续表面。
 - `js/lab-macro.js` 独立渲染玻璃、液体和氧气泡。`js/lab-app.js` 同步各视图、语音和字幕。
-- 原有普通话讲解使用 [Kokoro v1.1-zh](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) 的 `zm_010` 声线离线生成。`js/lab-lesson.js` 保存字幕，`js/lab-clips.js` 记录 `assets/narration/*.mandarin-2.mp3` 的分幕时间和换句位置。
+- 本版普通话讲解采用 [Qwen3-TTS](https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit) 的 `Serena` 声线离线合成，经逐句选录、调速和响度校准，上线版本无需调用语音服务。`js/lab-lesson.js` 保存字幕，`js/lab-clips.js` 记录 `assets/narration/*.mandarin-3.mp3` 的分幕时间和换句位置。

@@ -1,27 +1,27 @@
-// Seconds measured on the mandarin-2 narration masters. Cue is relative to the chapter.
+// Seconds on the mandarin-3 recordings. Cue is relative to the chapter start.
 export const CLIPS = {
   naclo: [
-    { start: 0, duration: 10.495, cue: 4.14 },
-    { start: 10.495, duration: 10.57, cue: 5.475 },
-    { start: 21.065, duration: 10.38, cue: 5.69 },
-    { start: 31.445, duration: 10.875, cue: 5.495 },
+    { start: 0, duration: 13.271, cue: 4.175 },
+    { start: 13.271, duration: 10.999, cue: 5.958 },
+    { start: 24.27, duration: 11.768, cue: 5.367 },
+    { start: 36.038, duration: 10.851, cue: 5.284 },
   ],
   h2o2: [
-    { start: 0, duration: 10.015, cue: 2.765 },
-    { start: 10.015, duration: 11.31, cue: 4.965 },
-    { start: 21.325, duration: 12.415, cue: 7.745 },
-    { start: 33.74, duration: 11.18, cue: 6.2 },
+    { start: 0, duration: 10.674, cue: 6.021 },
+    { start: 10.674, duration: 12.152, cue: 6.105 },
+    { start: 22.826, duration: 11.48, cue: 5.516 },
+    { start: 34.306, duration: 9.825, cue: 5.443 },
   ],
   so2: [
-    { start: 0, duration: 10.315, cue: 4.98 },
-    { start: 10.315, duration: 11.04, cue: 5.885 },
-    { start: 21.355, duration: 12.095, cue: 5.315 },
-    { start: 33.45, duration: 10.56, cue: 5.565 },
+    { start: 0, duration: 10.036, cue: 4.086 },
+    { start: 10.036, duration: 12.198, cue: 5.274 },
+    { start: 22.234, duration: 10.594, cue: 5.487 },
+    { start: 32.828, duration: 10.428, cue: 4.964 },
   ],
   na2o2: [
-    { start: 0, duration: 12.075, cue: 5.485 },
-    { start: 12.075, duration: 10.27, cue: 5.445 },
-    { start: 22.345, duration: 12.65, cue: 7.765 },
-    { start: 34.995, duration: 10.425, cue: 5.565 },
+    { start: 0, duration: 11.259, cue: 4.989 },
+    { start: 11.259, duration: 10.961, cue: 5.973 },
+    { start: 22.22, duration: 12.32, cue: 6.924 },
+    { start: 34.54, duration: 13.151, cue: 7.049 },
   ],
 };
